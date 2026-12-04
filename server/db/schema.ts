@@ -156,14 +156,16 @@ export const pathwayChecks = sqliteTable('pathway_checks', {
   createdAt: createdAt(),
 }, t => [uniqueIndex('pathway_checks_child_step').on(t.childId, t.stepKey)])
 
-// High-frequency daily log of a baby: feeds and nappies. One row per event.
+// High-frequency daily log of a baby: feeds, nappies, sleep and crying. One row per event.
 export const dailyLogs = sqliteTable('daily_logs', {
   id: id(),
   childId: integer('child_id').notNull().references(() => children.id, { onDelete: 'cascade' }),
   /** Local date and time of the event, 'YYYY-MM-DDTHH:MM'. */
   at: text('at').notNull(),
-  kind: text('kind', { enum: ['tetee', 'biberon', 'couche'] }).notNull(),
-  // Breastfeed
+  kind: text('kind', { enum: ['tetee', 'biberon', 'couche', 'sommeil', 'pleurs'] }).notNull(),
+  /** Sleep: local end date and time; null while the child is still asleep. */
+  endAt: text('end_at'),
+  // Breastfeed (side, duration) and crying (duration)
   side: text('side'),
   durationMin: integer('duration_min'),
   // Bottle

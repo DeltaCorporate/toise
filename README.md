@@ -57,8 +57,9 @@ dans `shared/resources.ts`, une couleur dans `app/utils/palette.ts`, puis `pnpm 
 ## Journal du quotidien
 
 L'onglet Quotidien sert aux premiers mois : tétées (sein, durée), biberons (quantité, lait infantile ou
-maternel tiré) et couches (urines, selles, aspect), avec les totaux du jour, l'heure de la dernière prise
-et la tendance sur 7 jours. Le mode d'alimentation (allaitement, biberon ou mixte) se règle sur la fiche
+maternel tiré), couches (urines, selles, aspect), sommeil (début, réveil, période en cours) et pleurs
+(durée), avec les totaux du jour, l'heure de la dernière prise et la tendance sur 7 jours. Une nuit à
+cheval sur deux jours est répartie entre les deux. Le mode d'alimentation (allaitement, biberon ou mixte) se règle sur la fiche
 de l'enfant. Côté code : `shared/daily.ts` et `server/actions/daily.ts`.
 
 ## Parcours de santé et d'éveil

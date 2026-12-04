@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { FEEDING_OPTIONS, formatDate } from '~~/shared/resources'
-import { DAILY_KINDS, MILK_OPTIONS, SIDE_OPTIONS, STOOL_OPTIONS, localDateTime, sinceLabel } from '~~/shared/daily'
+import { DAILY_KINDS, MILK_OPTIONS, SIDE_OPTIONS, STOOL_OPTIONS, durationLabel, localDateTime, sinceLabel, timeLabel } from '~~/shared/daily'
 
-// Daily log of a baby: feeds and nappies, with quick entry, totals of the day and a 7-day trend.
+// Daily log of a baby: feeds, nappies, sleep and crying, with quick entry, totals of the day and a 7-day trend.
 const props = defineProps<{ childId: number }>()
 
 const { call, attempt } = useApi()
@@ -34,7 +34,6 @@ const isToday = computed(() => date.value === today())
 const dayLabel = computed(() => isToday.value ? 'Aujourd\'hui' : formatDate(date.value))
 const feedingLabel = computed(() => FEEDING_OPTIONS.find(o => o.value === day.value?.feedingMode)?.label)
 const kindMeta = (kind: string) => DAILY_KINDS.find(k => k.value === kind)!
-const time = (at: string) => at.slice(11, 16).replace(':', ' h ')
 
 // --- Entry form ---
 const formOpen = ref(false)
@@ -54,6 +53,7 @@ function openForm(kind: string, entry: any = null) {
     urine: entry ? !!entry.urine : true,
     stool: entry ? !!entry.stool : false,
     stoolAspect: entry?.stoolAspect ?? '',
+    endAt: entry?.endAt ?? '',
     note: entry?.note ?? '',
   })
   formOpen.value = true
@@ -70,6 +70,7 @@ async function save() {
     urine: form.urine,
     stool: form.stool,
     stoolAspect: form.stoolAspect || null,
+    endAt: form.endAt || null,
     note: form.note || null,
   }
   saving.value = true
@@ -81,6 +82,13 @@ async function save() {
   }, 'Enregistré')
   saving.value = false
   if (ok) formOpen.value = false
+}
+
+async function wakeUp() {
+  await attempt(async () => {
+    await call('daily_update', { id: day.value.ongoingSleep.id, endAt: localDateTime() })
+    await load()
+  }, 'Réveil noté')
 }
 
 async function remove(entry: any) {
@@ -95,7 +103,7 @@ async function remove(entry: any) {
 <template>
   <div v-if="day" class="space-y-4">
     <!-- Quick entry -->
-    <div v-if="canWrite" class="grid grid-cols-3 gap-3">
+    <div v-if="canWrite" class="grid grid-cols-3 gap-3 sm:grid-cols-5">
       <button
         v-for="k in DAILY_KINDS"
         :key="k.value"
@@ -107,6 +115,18 @@ async function remove(entry: any) {
         <UIcon :name="k.icon" class="size-6" />
         <span class="text-sm font-semibold">{{ k.label }}</span>
       </button>
+    </div>
+
+    <!-- Sleep in progress -->
+    <div v-if="day.ongoingSleep" class="card flex flex-wrap items-center gap-3" :class="dailyColor('sommeil').soft">
+      <span class="icon-tile" :class="dailyColor('sommeil').chip">
+        <UIcon name="i-lucide-moon" class="size-4" />
+      </span>
+      <div class="min-w-0 flex-1">
+        <p class="text-sm font-semibold text-highlighted">Dort depuis {{ timeLabel(day.ongoingSleep.at) }}</p>
+        <p class="text-xs text-toned">{{ day.ongoingSleep.label }}</p>
+      </div>
+      <UButton v-if="canWrite" icon="i-lucide-sun" label="Noter le réveil" @click="wakeUp" />
     </div>
 
     <!-- Day -->
@@ -127,7 +147,7 @@ async function remove(entry: any) {
         </div>
       </div>
 
-      <div class="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div class="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         <div class="stat" :class="dailyColor('tetee').soft">
           <p class="stat-label">Tétées</p>
           <p class="stat-value">{{ day.summary.breastfeeds }}</p>
@@ -148,6 +168,16 @@ async function remove(entry: any) {
           <p class="stat-value">{{ day.summary.stools }}</p>
           <p class="stat-hint"> </p>
         </div>
+        <div class="stat" :class="dailyColor('sommeil').soft">
+          <p class="stat-label">Sommeil</p>
+          <p class="stat-value">{{ day.summary.sleepMinutes ? durationLabel(day.summary.sleepMinutes) : '—' }}</p>
+          <p class="stat-hint">{{ day.summary.sleeps ? `en ${day.summary.sleeps} période${day.summary.sleeps > 1 ? 's' : ''}` : ' ' }}</p>
+        </div>
+        <div class="stat" :class="dailyColor('pleurs').soft">
+          <p class="stat-label">Pleurs</p>
+          <p class="stat-value">{{ day.summary.cries }}</p>
+          <p class="stat-hint">{{ day.summary.cryMinutes ? `${durationLabel(day.summary.cryMinutes)} au total` : ' ' }}</p>
+        </div>
       </div>
 
       <p v-if="!day.entries.length" class="empty">Rien de noté ce jour-là.</p>
@@ -156,7 +186,7 @@ async function remove(entry: any) {
           <span class="icon-tile" :class="dailyColor(e.kind).chip">
             <UIcon :name="kindMeta(e.kind).icon" class="size-4" />
           </span>
-          <span class="w-14 shrink-0 text-sm tabular-nums text-muted">{{ time(e.at) }}</span>
+          <span class="w-14 shrink-0 text-sm tabular-nums text-muted">{{ e.at.startsWith(date) ? timeLabel(e.at) : 'la veille' }}</span>
           <div class="min-w-0 flex-1">
             <p class="text-sm font-medium text-highlighted">{{ kindMeta(e.kind).label }} · {{ e.label }}</p>
             <p v-if="e.note" class="truncate text-xs text-muted">{{ e.note }}</p>
@@ -173,7 +203,7 @@ async function remove(entry: any) {
     <section class="card">
       <h2 class="card-title mb-4">Les 7 derniers jours</h2>
       <div class="overflow-x-auto">
-        <table class="w-full min-w-[28rem] text-sm">
+        <table class="w-full min-w-[40rem] text-sm">
           <thead>
             <tr class="text-left text-xs text-muted">
               <th class="pb-2 font-medium">Jour</th>
@@ -182,6 +212,8 @@ async function remove(entry: any) {
               <th class="pb-2 text-right font-medium">Lait au biberon</th>
               <th class="pb-2 text-right font-medium">Urines</th>
               <th class="pb-2 text-right font-medium">Selles</th>
+              <th class="pb-2 text-right font-medium">Sommeil</th>
+              <th class="pb-2 text-right font-medium">Pleurs</th>
             </tr>
           </thead>
           <tbody class="rows tabular-nums">
@@ -192,6 +224,8 @@ async function remove(entry: any) {
               <td class="py-2 text-right">{{ s.bottleMl ? `${s.bottleMl} ml` : '—' }}</td>
               <td class="py-2 text-right">{{ s.urines || '—' }}</td>
               <td class="py-2 text-right">{{ s.stools || '—' }}</td>
+              <td class="py-2 text-right">{{ s.sleepMinutes ? durationLabel(s.sleepMinutes) : '—' }}</td>
+              <td class="py-2 text-right">{{ s.cries || '—' }}<span v-if="s.cryMinutes" class="text-xs text-muted"> · {{ durationLabel(s.cryMinutes) }}</span></td>
             </tr>
           </tbody>
         </table>
@@ -202,7 +236,7 @@ async function remove(entry: any) {
       <template #body>
         <form id="daily-form" class="space-y-4" @submit.prevent="save">
           <label class="block">
-            <span class="field-label">Date et heure</span>
+            <span class="field-label">{{ form.kind === 'sommeil' || form.kind === 'pleurs' ? 'Début' : 'Date et heure' }}</span>
             <input v-model="form.at" type="datetime-local" class="field" required>
           </label>
 
@@ -245,6 +279,28 @@ async function remove(entry: any) {
               <div class="grid grid-cols-2 gap-2">
                 <button v-for="o in MILK_OPTIONS" :key="o.value" type="button" class="choice" :class="{ 'choice-on': form.milk === o.value }" :aria-pressed="form.milk === o.value" @click="form.milk = o.value">
                   {{ o.label }}
+                </button>
+              </div>
+            </div>
+          </template>
+
+          <template v-else-if="form.kind === 'sommeil'">
+            <label class="block">
+              <span class="field-label">Réveil</span>
+              <input v-model="form.endAt" type="datetime-local" class="field" :min="form.at">
+              <span class="mt-1 block text-xs text-muted">Laisser vide si l'enfant dort encore. Le réveil se note ensuite d'un clic.</span>
+            </label>
+          </template>
+
+          <template v-else-if="form.kind === 'pleurs'">
+            <div>
+              <label class="block">
+                <span class="field-label">Durée (minutes)</span>
+                <input v-model="form.durationMin" type="number" inputmode="numeric" min="1" max="600" class="field">
+              </label>
+              <div class="mt-2 flex flex-wrap gap-2">
+                <button v-for="n in [5, 10, 15, 30, 45, 60]" :key="n" type="button" class="choice px-2.5 py-1" :class="{ 'choice-on': Number(form.durationMin) === n }" @click="form.durationMin = n">
+                  {{ n }} min
                 </button>
               </div>
             </div>

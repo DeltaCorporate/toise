@@ -55,7 +55,7 @@ export const STATE_CHIP: Record<string, string> = {
   past: 'bg-stone-100 text-stone-600',
 }
 
-const DAILY_COLOR: Record<string, string> = { tetee: 'pink', biberon: 'sky', couche: 'butter' }
+const DAILY_COLOR: Record<string, string> = { tetee: 'pink', biberon: 'sky', couche: 'butter', sommeil: 'lilac', pleurs: 'peach' }
 
 export function dailyColor(kind: string): Pastel {
   return PASTELS[DAILY_COLOR[kind] ?? 'lilac']!
