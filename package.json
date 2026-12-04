@@ -1,0 +1,42 @@
+{
+  "name": "toise",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build": "nuxt build",
+    "dev": "nuxt dev",
+    "generate": "nuxt generate",
+    "preview": "nuxt preview",
+    "postinstall": "nuxt prepare",
+    "start": "node .output/server/index.mjs",
+    "db:generate": "drizzle-kit generate",
+    "icons": "node scripts/make-icons.mjs",
+    "typecheck": "nuxt typecheck"
+  },
+  "dependencies": {
+    "@iconify-json/lucide": "^1.2.163",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@nuxt/ui": "^4.13.1",
+    "@vite-pwa/nuxt": "^2.0.5",
+    "better-sqlite3": "^13.2.0",
+    "drizzle-orm": "^0.45.4",
+    "nuxt": "^4.7.1",
+    "nuxt-auth-utils": "^0.6.2",
+    "tailwindcss": "^4.3.5",
+    "vue": "^3.5.46",
+    "vue-router": "^5.5.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "drizzle-kit": "^0.31.11",
+    "tsx": "^4.23.15"
+  },
+  "version": "0.1.0",
+  "description": "Carnet de santé des enfants, de la naissance à l'âge adulte. Web app + serveur MCP.",
+  "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DeltaCorporate/toise.git"
+  }
+}

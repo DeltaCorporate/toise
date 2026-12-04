@@ -1,0 +1,181 @@
+import { sql } from 'drizzle-orm'
+import { integer, real, index, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
+
+const id = () => integer('id').primaryKey({ autoIncrement: true })
+const createdAt = () => text('created_at').notNull().default(sql`(datetime('now'))`)
+const updatedAt = () => text('updated_at').notNull().default(sql`(datetime('now'))`)
+
+export const users = sqliteTable('users', {
+  id: id(),
+  email: text('email').notNull().unique(),
+  name: text('name').notNull(),
+  passwordHash: text('password_hash').notNull(),
+  role: text('role', { enum: ['admin', 'member', 'viewer'] }).notNull().default('member'),
+  active: integer('active', { mode: 'boolean' }).notNull().default(true),
+  createdAt: createdAt(),
+})
+
+export const apiTokens = sqliteTable('api_tokens', {
+  id: id(),
+  userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  tokenHash: text('token_hash').notNull().unique(),
+  prefix: text('prefix').notNull(),
+  lastUsedAt: text('last_used_at'),
+  createdAt: createdAt(),
+})
+
+// --- OAuth 2.1 authorization server, for MCP clients that sign in through the browser ---
+
+/** An application registered through dynamic client registration (RFC 7591). */
+export const oauthClients = sqliteTable('oauth_clients', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  redirectUris: text('redirect_uris', { mode: 'json' }).$type<string[]>().notNull(),
+  /** Set only for confidential clients; public clients rely on PKCE alone. */
+  secretHash: text('secret_hash'),
+  createdAt: createdAt(),
+})
+
+/** Short-lived, single-use authorization code. */
+export const oauthCodes = sqliteTable('oauth_codes', {
+  codeHash: text('code_hash').primaryKey(),
+  clientId: text('client_id').notNull().references(() => oauthClients.id, { onDelete: 'cascade' }),
+  userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  redirectUri: text('redirect_uri').notNull(),
+  codeChallenge: text('code_challenge').notNull(),
+  expiresAt: integer('expires_at').notNull(),
+})
+
+/** A grant: one access token and its refresh token, for one user and one application. */
+export const oauthTokens = sqliteTable('oauth_tokens', {
+  id: id(),
+  clientId: text('client_id').notNull().references(() => oauthClients.id, { onDelete: 'cascade' }),
+  userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  accessHash: text('access_hash').notNull().unique(),
+  refreshHash: text('refresh_hash').notNull().unique(),
+  accessExpiresAt: integer('access_expires_at').notNull(),
+  refreshExpiresAt: integer('refresh_expires_at').notNull(),
+  lastUsedAt: text('last_used_at'),
+  createdAt: createdAt(),
+})
+
+export const children = sqliteTable('children', {
+  id: id(),
+  firstName: text('first_name').notNull(),
+  lastName: text('last_name'),
+  birthDate: text('birth_date').notNull(),
+  sex: text('sex'),
+  bloodType: text('blood_type'),
+  /** allaitement | biberon | mixte */
+  feedingMode: text('feeding_mode'),
+  note: text('note'),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+})
+
+// Columns shared by every health-record entry table.
+const record = () => ({
+  id: id(),
+  childId: integer('child_id').notNull().references(() => children.id, { onDelete: 'cascade' }),
+  note: text('note'),
+  createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+})
+
+export const measurements = sqliteTable('measurements', {
+  ...record(),
+  date: text('date').notNull(),
+  weightKg: real('weight_kg'),
+  heightCm: real('height_cm'),
+  headCm: real('head_cm'),
+})
+
+export const vaccinations = sqliteTable('vaccinations', {
+  ...record(),
+  date: text('date').notNull(),
+  vaccine: text('vaccine').notNull(),
+  dose: text('dose'),
+  lot: text('lot'),
+  practitioner: text('practitioner'),
+  nextDueDate: text('next_due_date'),
+})
+
+export const visits = sqliteTable('visits', {
+  ...record(),
+  date: text('date').notNull(),
+  kind: text('kind'),
+  practitioner: text('practitioner'),
+  reason: text('reason'),
+  diagnosis: text('diagnosis'),
+})
+
+export const illnesses = sqliteTable('illnesses', {
+  ...record(),
+  startDate: text('start_date').notNull(),
+  name: text('name').notNull(),
+  endDate: text('end_date'),
+})
+
+export const allergies = sqliteTable('allergies', {
+  ...record(),
+  allergen: text('allergen').notNull(),
+  kind: text('kind'),
+  severity: text('severity'),
+  reaction: text('reaction'),
+  notedDate: text('noted_date'),
+})
+
+export const treatments = sqliteTable('treatments', {
+  ...record(),
+  startDate: text('start_date').notNull(),
+  name: text('name').notNull(),
+  dosage: text('dosage'),
+  endDate: text('end_date'),
+  reason: text('reason'),
+})
+
+export const milestones = sqliteTable('milestones', {
+  ...record(),
+  date: text('date').notNull(),
+  title: text('title').notNull(),
+})
+
+// A pathway step ticked for a child (see shared/pathway.ts). The step itself is reference data, not stored.
+export const pathwayChecks = sqliteTable('pathway_checks', {
+  id: id(),
+  childId: integer('child_id').notNull().references(() => children.id, { onDelete: 'cascade' }),
+  stepKey: text('step_key').notNull(),
+  date: text('date'),
+  note: text('note'),
+  /** Health-record entry created together with this check, if any. */
+  recordType: text('record_type'),
+  recordId: integer('record_id'),
+  createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: createdAt(),
+}, t => [uniqueIndex('pathway_checks_child_step').on(t.childId, t.stepKey)])
+
+// High-frequency daily log of a baby: feeds and nappies. One row per event.
+export const dailyLogs = sqliteTable('daily_logs', {
+  id: id(),
+  childId: integer('child_id').notNull().references(() => children.id, { onDelete: 'cascade' }),
+  /** Local date and time of the event, 'YYYY-MM-DDTHH:MM'. */
+  at: text('at').notNull(),
+  kind: text('kind', { enum: ['tetee', 'biberon', 'couche'] }).notNull(),
+  // Breastfeed
+  side: text('side'),
+  durationMin: integer('duration_min'),
+  // Bottle
+  volumeMl: integer('volume_ml'),
+  milk: text('milk'),
+  // Nappy
+  urine: integer('urine', { mode: 'boolean' }),
+  stool: integer('stool', { mode: 'boolean' }),
+  stoolAspect: text('stool_aspect'),
+  note: text('note'),
+  createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: createdAt(),
+}, t => [index('daily_logs_child_at').on(t.childId, t.at)])
+
+export const recordTables = { measurements, vaccinations, visits, illnesses, allergies, treatments, milestones } as const

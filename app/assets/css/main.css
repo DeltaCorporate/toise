@@ -1,0 +1,67 @@
+@import "tailwindcss";
+@import "@nuxt/ui";
+
+/*
+ * Toise design system. See DESIGN.md.
+ * Tokens first, then a small set of component classes used by every page.
+ * Pages must not invent radii, shadows or ad-hoc card styles.
+ */
+
+@theme {
+  --font-sans: "Figtree", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  /* Surfaces */
+  --color-canvas: #f8f7f4;
+  --color-surface: #ffffff;
+  --color-line: #e7e5e4;
+  --color-line-strong: #d6d3d1;
+}
+
+:root {
+  /* Radius scale (Nuxt UI derives from this): sm 4px · md 6px · lg 8px · xl 12px */
+  --ui-radius: 0.25rem;
+}
+
+@layer components {
+  /* Layout */
+  .page-header { @apply mb-6 flex flex-wrap items-end justify-between gap-x-4 gap-y-3; }
+  .page-title { @apply text-xl font-semibold tracking-tight text-highlighted sm:text-2xl; }
+  .page-subtitle { @apply mt-0.5 text-sm text-muted; }
+
+  /* Card: the only container style. 12px radius, hairline border, no shadow. */
+  .card { @apply rounded-xl border border-line bg-surface p-4 sm:p-5; }
+  .card-head { @apply mb-4 flex min-w-0 items-center justify-between gap-3; }
+  .card-title { @apply min-w-0 truncate text-base font-semibold text-highlighted; }
+
+  /* Stat tile: pastel background, used for key figures. */
+  .stat { @apply min-w-0 rounded-lg p-3.5 sm:p-4; }
+  .stat-label { @apply text-xs font-medium text-toned; }
+  .stat-value { @apply mt-0.5 truncate text-lg font-semibold text-highlighted sm:text-xl; }
+  .stat-hint { @apply truncate text-xs text-toned; }
+
+  /* Tabs */
+  .tabs { @apply -mx-1 mb-5 flex gap-1 overflow-x-auto px-1 pb-1; }
+  .tab { @apply flex shrink-0 items-center gap-1.5 rounded-md border border-transparent px-3 py-1.5 text-sm font-medium text-toned hover:bg-stone-100; }
+  .tab-count { @apply text-xs tabular-nums opacity-70; }
+
+  /* Small labels */
+  .chip { @apply inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium; }
+  .avatar { @apply flex shrink-0 items-center justify-center rounded-full font-semibold; }
+  .icon-tile { @apply flex size-8 shrink-0 items-center justify-center rounded-lg; }
+
+  /* Lists inside cards */
+  .rows { @apply divide-y divide-line; }
+  .row { @apply flex items-start gap-3 py-3 first:pt-0 last:pb-0; }
+
+  /* Form controls */
+  .field { @apply w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-highlighted outline-none placeholder:text-dimmed focus:border-primary focus:ring-2 focus:ring-primary/20; }
+  .field-label { @apply mb-1 block text-sm font-medium text-highlighted; }
+
+  .empty { @apply py-10 text-center text-sm text-muted; }
+}
+
+@layer components {
+  /* Segmented choice: a row of toggle buttons inside a form. */
+  .choice { @apply rounded-md border border-line-strong bg-surface px-3 py-2 text-sm font-medium text-toned hover:bg-stone-50; }
+  .choice-on { @apply border-primary bg-violet-50 text-violet-800 hover:bg-violet-50; }
+}
