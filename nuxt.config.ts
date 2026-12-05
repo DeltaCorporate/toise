@@ -25,7 +25,13 @@ export default defineNuxtConfig({
       ],
     },
   },
-  icon: { serverBundle: 'local', clientBundle: { scan: true, includeCustomCollections: true } },
+  // Icons are bundled or served by this server only: a health record must never call a third-party API.
+  icon: {
+    provider: 'server',
+    fallbackToApi: false,
+    serverBundle: 'local',
+    clientBundle: { scan: { globInclude: ['app/**/*.{vue,ts}', 'shared/**/*.ts'] }, includeCustomCollections: true },
+  },
   nitro: {
     // Native module: keep it external so its binary is copied into .output.
     externals: { external: ['better-sqlite3'] },
@@ -49,7 +55,7 @@ export default defineNuxtConfig({
     },
     workbox: {
       navigateFallback: '/',
-      navigateFallbackDenylist: [/^\/api\//, /^\/mcp/, /^\/oauth\/(token|register)/, /^\/\.well-known\//],
+      navigateFallbackDenylist: [/^\/api\//, /^\/mcp/, /^\/oauth\/(token|register)/, /^\/\.well-known\//, /^\/push\//],
       globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
     },
     devOptions: { enabled: false },

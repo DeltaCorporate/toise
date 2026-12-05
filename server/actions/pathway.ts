@@ -1,8 +1,8 @@
 import { and, eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
 import {
-  CATEGORY_META, LEVEL_LABEL, PATHWAY_SOURCES, PATHWAY_STAGES, PATHWAY_STEPS, PATHWAY_VERSION, STATE_LABEL, STEP_BY_KEY,
-  ageInMonths, ageWindowLabel, dateAtAge, stageOf, stepState,
+  CATEGORY_META, LEVEL_LABEL, PATHWAY_SOURCES, PATHWAY_STAGES, PATHWAY_STEPS, PATHWAY_VERSION, STEP_BY_KEY,
+  ageInMonths, ageWindowLabel, appliesTo, correctedAge, dateAtAge, levelFor, stageOf, stateLabel, stepState,
 } from '~~/shared/pathway'
 import { schema, useDb } from '~~/server/db'
 import { ActionError, defineAction } from './define'
@@ -14,9 +14,11 @@ const childId = z.number().int().describe('Identifiant de l\'enfant (voir childr
 const stepKey = z.string().describe('Clé de l\'étape du parcours (voir pathway_get)')
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date attendue au format AAAA-MM-JJ')
 
-function getStep(key: string) {
+function getStep(key: string, birthDate?: string) {
   const step = STEP_BY_KEY[key]
   if (!step) throw new ActionError(404, `Étape de parcours inconnue : ${key}`)
+  if (birthDate && !appliesTo(step, birthDate))
+    throw new ActionError(400, 'Cette étape ne concerne pas un enfant né à cette date')
   return step
 }
 
@@ -36,17 +38,21 @@ export const pathwayActions = [
       const age = ageInMonths(child.birthDate)
       const checks = new Map(useDb().select().from(pathwayChecks).where(eq(pathwayChecks.childId, child.id)).all().map(c => [c.stepKey, c]))
 
-      let steps = PATHWAY_STEPS.map((step) => {
+      // Landmarks follow the corrected age of a child born before term, until 2 years old.
+      const developmentAge = correctedAge(child.birthDate, child.dueDate)
+
+      let steps = PATHWAY_STEPS.filter(step => appliesTo(step, child.birthDate)).map((step) => {
         const check = checks.get(step.key) ?? null
-        const state = stepState(step, age, !!check)
+        const state = stepState(step, step.kind === 'milestone' ? developmentAge : age, !!check)
+        const level = levelFor(step, child.birthDate)
         return {
           key: step.key,
           stage: stageOf(step).key,
           category: step.category,
           categoryLabel: CATEGORY_META[step.category].label,
           kind: step.kind,
-          level: step.level,
-          levelLabel: LEVEL_LABEL[step.level],
+          level,
+          levelLabel: LEVEL_LABEL[level],
           title: step.title,
           detail: step.detail ?? null,
           alert: step.alert ?? null,
@@ -56,7 +62,7 @@ export const pathwayActions = [
           windowStart: dateAtAge(child.birthDate, step.from),
           windowEnd: dateAtAge(child.birthDate, step.to),
           state,
-          stateLabel: STATE_LABEL[state],
+          stateLabel: stateLabel(state, step.kind),
           doneDate: check?.date ?? null,
           doneNote: check?.note ?? null,
           source: PATHWAY_SOURCES[step.source] ?? null,
@@ -68,7 +74,14 @@ export const pathwayActions = [
       return {
         version: PATHWAY_VERSION,
         notice: 'Repères généraux issus des recommandations françaises. Ils ne remplacent pas l\'avis du médecin qui suit l\'enfant.',
-        child: { id: child.id, firstName: child.firstName, birthDate: child.birthDate, ageMonths: Math.round(age * 10) / 10 },
+        child: {
+          id: child.id,
+          firstName: child.firstName,
+          birthDate: child.birthDate,
+          ageMonths: Math.round(age * 10) / 10,
+          // Set only when it differs from the real age (child born before term, under 2 years old).
+          correctedAgeMonths: developmentAge < age ? Math.round(developmentAge * 10) / 10 : null,
+        },
         currentStage: PATHWAY_STAGES.find(s => age >= s.from && age < s.to)?.key ?? null,
         stages: PATHWAY_STAGES,
         steps,
@@ -89,7 +102,7 @@ export const pathwayActions = [
     }),
     handler: (actor, input) => {
       const child = getChild(input.childId)
-      const step = getStep(input.stepKey)
+      const step = getStep(input.stepKey, child.birthDate)
       if (step.kind === 'advice') throw new ActionError(400, 'Cette étape est un conseil : il n\'y a rien à cocher')
       const db = useDb()
       const where = and(eq(pathwayChecks.childId, child.id), eq(pathwayChecks.stepKey, step.key))
@@ -121,7 +134,7 @@ export const pathwayActions = [
     input: z.object({ childId, stepKeys: z.array(stepKey).min(1).max(300) }),
     handler: (actor, input) => {
       const child = getChild(input.childId)
-      const keys = [...new Set(input.stepKeys)].filter(k => getStep(k).kind !== 'advice')
+      const keys = [...new Set(input.stepKeys)].filter(k => getStep(k, child.birthDate).kind !== 'advice')
       const db = useDb()
       const existing = new Set(keys.length
         ? db.select({ k: pathwayChecks.stepKey }).from(pathwayChecks)

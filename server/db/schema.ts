@@ -12,6 +12,8 @@ export const users = sqliteTable('users', {
   passwordHash: text('password_hash').notNull(),
   role: text('role', { enum: ['admin', 'member', 'viewer'] }).notNull().default('member'),
   active: integer('active', { mode: 'boolean' }).notNull().default(true),
+  /** Reminder preferences; null means the defaults (everything on). */
+  notificationPrefs: text('notification_prefs', { mode: 'json' }).$type<{ pathway?: boolean, boosters?: boolean }>(),
   createdAt: createdAt(),
 })
 
@@ -23,6 +25,42 @@ export const apiTokens = sqliteTable('api_tokens', {
   prefix: text('prefix').notNull(),
   lastUsedAt: text('last_used_at'),
   createdAt: createdAt(),
+})
+
+// --- Notifications ---
+
+/** A reminder shown to one user in the app (and pushed to their devices). */
+export const notifications = sqliteTable('notifications', {
+  id: id(),
+  userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  childId: integer('child_id'),
+  /** pathway_due | pathway_late | booster | test */
+  kind: text('kind').notNull(),
+  /** Deduplication key: the same reminder is never created twice for a user. */
+  key: text('key').notNull(),
+  title: text('title').notNull(),
+  body: text('body'),
+  /** Path to open in the app. */
+  url: text('url'),
+  readAt: text('read_at'),
+  createdAt: createdAt(),
+}, t => [uniqueIndex('notifications_user_key').on(t.userId, t.key), index('notifications_user_created').on(t.userId, t.createdAt)])
+
+/** A browser or device that accepted push notifications for a user (Web Push). */
+export const pushSubscriptions = sqliteTable('push_subscriptions', {
+  id: id(),
+  userId: integer('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  endpoint: text('endpoint').notNull().unique(),
+  p256dh: text('p256dh').notNull(),
+  auth: text('auth').notNull(),
+  label: text('label'),
+  createdAt: createdAt(),
+})
+
+/** Instance-level values generated at runtime (Web Push keys). */
+export const settings = sqliteTable('settings', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull(),
 })
 
 // --- OAuth 2.1 authorization server, for MCP clients that sign in through the browser ---
@@ -65,6 +103,8 @@ export const children = sqliteTable('children', {
   firstName: text('first_name').notNull(),
   lastName: text('last_name'),
   birthDate: text('birth_date').notNull(),
+  /** Expected date of birth, when the child was born before term: gives the corrected age. */
+  dueDate: text('due_date'),
   sex: text('sex'),
   bloodType: text('blood_type'),
   /** allaitement | biberon | mixte */

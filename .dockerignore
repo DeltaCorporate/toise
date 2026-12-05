@@ -1,0 +1,12 @@
+node_modules
+.nuxt
+.output
+.git
+.github
+data
+tests
+*.log
+.env
+.env.*
+!.env.example
+.claude

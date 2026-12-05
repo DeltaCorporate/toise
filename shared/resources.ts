@@ -53,6 +53,7 @@ export const CHILD_FIELDS: FieldDef[] = [
   { name: 'firstName', label: 'Prénom', type: 'text', required: true },
   { name: 'lastName', label: 'Nom', type: 'text' },
   { name: 'birthDate', label: 'Date de naissance', type: 'date', required: true },
+  { name: 'dueDate', label: 'Date prévue du terme', type: 'date', help: 'À remplir seulement si l\'enfant est né prématuré : les repères d\'éveil suivent alors l\'âge corrigé jusqu\'à 2 ans.' },
   { name: 'sex', label: 'Sexe', type: 'select', options: SEX_OPTIONS },
   { name: 'bloodType', label: 'Groupe sanguin', type: 'select', options: BLOOD_OPTIONS },
   { name: 'feedingMode', label: 'Alimentation du bébé', type: 'select', options: FEEDING_OPTIONS },

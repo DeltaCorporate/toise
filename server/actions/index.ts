@@ -5,6 +5,7 @@ import { dailyActions } from './daily'
 import { ActionError, canAccess } from './define'
 import type { ActionDef } from './define'
 import { healthActions } from './health'
+import { notificationActions } from './notifications'
 import { pathwayActions } from './pathway'
 
 // Validation messages in French.
@@ -12,7 +13,7 @@ z.config(z.locales.fr())
 
 // The single registry of everything the app can do.
 // The web app calls these through POST /api/actions/:name, MCP clients through /mcp.
-export const actions: ActionDef[] = [...healthActions, ...pathwayActions, ...dailyActions, ...accountActions]
+export const actions: ActionDef[] = [...healthActions, ...pathwayActions, ...dailyActions, ...notificationActions, ...accountActions]
 
 const byName = new Map(actions.map(a => [a.name, a]))
 

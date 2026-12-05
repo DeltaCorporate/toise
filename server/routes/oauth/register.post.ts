@@ -4,6 +4,11 @@ import { schema, useDb } from '~~/server/db'
 // Dynamic client registration (RFC 7591). Open by design: an application is only trusted once a
 // signed-in user approves it on the consent screen, which shows where it will send them back.
 export default defineEventHandler(async (event) => {
+  // Registration is open: cap it per address so the table cannot be flooded.
+  const key = `oauth:register:${clientIp(event)}`
+  assertNotLimited(event, key, 60, 60 * 60 * 1000)
+  recordHit(key, 60 * 60 * 1000)
+
   const fail = (description: string) => {
     setResponseStatus(event, 400)
     return { error: 'invalid_client_metadata', error_description: description }

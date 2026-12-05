@@ -1,0 +1,87 @@
+name: CI
+
+# Runs on every pull request. Pushes to main and tags go through release.yml, which calls this
+# workflow first and only publishes when it passes.
+on:
+  pull_request:
+  workflow_call:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Types, tests and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check that migrations match the schema
+        run: |
+          pnpm drizzle-kit generate --name ci_check
+          git status --porcelain server/db/migrations
+          test -z "$(git status --porcelain server/db/migrations)" || (echo "::error::The database schema changed without a migration. Run pnpm db:generate and commit the result." && exit 1)
+
+      - name: Type check
+        run: pnpm typecheck
+
+      - name: Unit tests
+        run: pnpm test:unit
+
+      - name: Build
+        run: pnpm build
+
+      - name: End-to-end tests
+        run: pnpm test:e2e
+        env:
+          TOISE_E2E_SKIP_BUILD: "1"
+
+  docker:
+    name: Docker image builds and starts
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: toise:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Start the container and wait for it to be healthy
+        run: |
+          docker run -d --name toise -p 3000:3000 -e NUXT_APP_SECRET="$(openssl rand -base64 32)" toise:ci
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3000/api/health; then exit 0; fi
+            sleep 2
+          done
+          docker logs toise
+          exit 1
+
+      - name: The container refuses to start without a secret
+        run: |
+          if docker run --rm toise:ci; then
+            echo "::error::The container started without NUXT_APP_SECRET."
+            exit 1
+          fi

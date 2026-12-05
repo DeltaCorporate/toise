@@ -13,3 +13,6 @@ export function between(from: number, to: number, label?: string): Pick<PathwayS
 }
 
 export const years = (n: number) => n * 12
+
+/** Weeks of age expressed in months, for limits the official calendar gives in weeks. */
+export const weeks = (n: number) => Math.round((n * 7 / 30.4375) * 100) / 100

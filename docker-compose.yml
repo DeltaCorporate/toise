@@ -1,0 +1,12 @@
+# Example deployment. Copy .env.example to .env and fill in NUXT_APP_SECRET and APP_URL first.
+# Put a reverse proxy with https (Caddy, Traefik, Nginx) in front of port 3000.
+services:
+  toise:
+    image: ghcr.io/deltacorporate/toise:latest
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      # The whole health record lives in this folder: back it up.
+      - ./data:/data

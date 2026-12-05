@@ -28,6 +28,14 @@ export interface PathwayStep {
   kind: 'action' | 'milestone' | 'advice'
   /** Still worth doing late, until this age in months (vaccine catch-up for instance). */
   catchUpTo?: number
+  /** Only for children born on or after this date (YYYY-MM-DD): rules that changed over time. */
+  bornFrom?: string
+  /** Only for children born before this date (YYYY-MM-DD). */
+  bornBefore?: string
+  /** `obligatoire` holds only for children born on or after this date; earlier births see `recommande`. */
+  mandatoryFrom?: string
+  /** Advice shown only during these calendar months (1 = January), for seasonal guidance. */
+  months?: number[]
   /** For milestones: when to talk to a doctor. */
   alert?: string
   /** Record created in the health record when the step is marked done with a date. */
@@ -73,6 +81,16 @@ export const LEVEL_LABEL: Record<PathwayLevel, string> = {
  */
 export type StepState = 'done' | 'due' | 'late' | 'unknown' | 'upcoming' | 'current' | 'past'
 
+/** Wording of a state; landmarks are not "caught up", they are acquired or watched. */
+export function stateLabel(state: StepState, kind: PathwayStep['kind']): string {
+  if (kind === 'milestone') {
+    if (state === 'done') return 'Acquis'
+    if (state === 'late') return 'À surveiller'
+    if (state === 'due') return 'En cours d\'acquisition'
+  }
+  return STATE_LABEL[state]
+}
+
 export const STATE_LABEL: Record<StepState, string> = {
   done: 'Fait',
   due: 'À faire',
@@ -98,15 +116,47 @@ export function dateAtAge(birthDate: string, months: number): string {
   return d.toISOString().slice(0, 10)
 }
 
-export function stepState(step: PathwayStep, age: number, done: boolean): StepState {
-  if (step.kind === 'advice') return age < step.from ? 'upcoming' : age <= step.to ? 'current' : 'past'
+/** Whether a step concerns a child born on `birthDate`. */
+export function appliesTo(step: Pick<PathwayStep, 'bornFrom' | 'bornBefore'>, birthDate: string): boolean {
+  if (step.bornFrom && birthDate < step.bornFrom) return false
+  if (step.bornBefore && birthDate >= step.bornBefore) return false
+  return true
+}
+
+/** The level of a step for a given child: some obligations only apply from a birth date on. */
+export function levelFor(step: Pick<PathwayStep, 'level' | 'mandatoryFrom'>, birthDate: string): PathwayLevel {
+  return step.level === 'obligatoire' && step.mandatoryFrom && birthDate < step.mandatoryFrom ? 'recommande' : step.level
+}
+
+/**
+ * Age used for developmental landmarks: for a child born before term, the age counted from the
+ * expected date of birth, until 2 years old.
+ */
+export function correctedAge(birthDate: string, dueDate: string | null | undefined, at: Date = new Date()): number {
+  const age = ageInMonths(birthDate, at)
+  if (!dueDate || dueDate <= birthDate || age >= 24) return age
+  return Math.max(0, ageInMonths(dueDate, at))
+}
+
+/** How long, in months, an unticked landmark stays flagged after its expected age. */
+export function watchMonths(step: Pick<PathwayStep, 'to'>): number {
+  // Before 6 months the next official grid takes over quickly; later grids are a year apart.
+  return step.to < 6 ? 3 : 12
+}
+
+export function stepState(step: PathwayStep, age: number, done: boolean, at: Date = new Date()): StepState {
+  if (step.kind === 'advice') {
+    if (age < step.from) return 'upcoming'
+    if (age > step.to) return 'past'
+    return !step.months || step.months.includes(at.getMonth() + 1) ? 'current' : 'upcoming'
+  }
   if (done) return 'done'
   if (age < step.from) return 'upcoming'
   if (age <= step.to) return 'due'
   // Milestones past their expected age deserve attention; actions only if they can still be caught up.
   // Steps that only concern some children are never chased.
   if (step.level === 'cible') return 'unknown'
-  if (step.kind === 'milestone') return age <= step.to + 12 ? 'late' : 'unknown'
+  if (step.kind === 'milestone') return age <= step.to + watchMonths(step) ? 'late' : 'unknown'
   return step.catchUpTo != null && age <= step.catchUpTo ? 'late' : 'unknown'
 }
 

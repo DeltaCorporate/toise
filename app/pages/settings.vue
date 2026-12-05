@@ -150,10 +150,10 @@ async function copy(text: string) {
       <h2 class="card-title mb-4">Mot de passe</h2>
       <form class="grid max-w-md gap-3" @submit.prevent="changePassword">
         <UFormField label="Mot de passe actuel">
-          <input v-model="pwd.currentPassword" type="password" class="field" required autocomplete="current-password">
+          <input v-model="pwd.currentPassword" aria-label="Mot de passe actuel" type="password" class="field" required autocomplete="current-password">
         </UFormField>
         <UFormField label="Nouveau mot de passe" help="8 caractères minimum">
-          <input v-model="pwd.newPassword" type="password" class="field" required minlength="8" autocomplete="new-password">
+          <input v-model="pwd.newPassword" aria-label="Nouveau mot de passe" type="password" class="field" required minlength="8" autocomplete="new-password">
         </UFormField>
         <div><UButton type="submit" label="Changer le mot de passe" variant="soft" /></div>
       </form>

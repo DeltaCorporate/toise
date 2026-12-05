@@ -40,7 +40,7 @@
   .stat-hint { @apply truncate text-xs text-toned; }
 
   /* Tabs */
-  .tabs { @apply -mx-1 mb-5 flex gap-1 overflow-x-auto px-1 pb-1; }
+  .tabs { @apply -mx-1 mb-5 flex gap-1 overflow-x-auto px-1 pb-1 sm:flex-wrap sm:overflow-visible; }
   .tab { @apply flex shrink-0 items-center gap-1.5 rounded-md border border-transparent px-3 py-1.5 text-sm font-medium text-toned hover:bg-stone-100; }
   .tab-count { @apply text-xs tabular-nums opacity-70; }
 

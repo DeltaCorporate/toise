@@ -19,15 +19,32 @@ administrateur. La base est créée dans `data/toise.db` et les migrations s'app
 
 ## Production
 
+Deux variables sont à renseigner (voir `.env.example`) : `NUXT_APP_SECRET`, un secret d'au moins 32
+caractères sans lequel le serveur refuse de démarrer, et `APP_URL`, l'adresse publique en HTTPS.
+
+Avec Docker (image publiée à chaque version sur le GitHub Container Registry) :
+
 ```bash
-cp .env.example .env.production   # renseigner APP_URL et NUXT_SESSION_PASSWORD
-pnpm build
-node --env-file=.env.production .output/server/index.mjs
+cp .env.example .env   # renseigner NUXT_APP_SECRET et APP_URL
+docker compose up -d
 ```
 
-Lancer la commande depuis la racine du projet (les migrations sont lues dans `server/db/migrations`,
-ou dans `MIGRATIONS_PATH`). Servir en HTTPS : c'est requis pour l'installation de la PWA et pour les
-cookies de session. Sauvegarder le carnet revient à copier `data/toise.db`.
+Sans Docker, depuis la racine du projet :
+
+```bash
+pnpm build
+node --env-file=.env .output/server/index.mjs
+```
+
+Dans les deux cas, placer un proxy HTTPS (Caddy, Traefik, Nginx) devant le port 3000 : le HTTPS est requis
+pour les cookies de session, l'installation de la PWA, les notifications et OAuth. `GET /api/health`
+sert de sonde.
+
+Tout le carnet tient dans un fichier SQLite (`data/toise.db`, ou le volume `/data` du conteneur). **Sa
+sauvegarde est de la responsabilité de la personne qui héberge l'instance.**
+
+Accès perdu : démarrer une fois avec `TOISE_RESET_PASSWORD="email:nouveau-mot-de-passe"`, puis retirer
+la variable.
 
 ## Utilisateurs et rôles
 
@@ -54,6 +71,18 @@ formulaires.
 Pour ajouter une rubrique : une table dans `server/db/schema.ts` (et dans `recordTables`), une entrée
 dans `shared/resources.ts`, une couleur dans `app/utils/palette.ts`, puis `pnpm db:generate`.
 
+## Rappels et notifications
+
+Toise rappelle ce qui arrive : une étape du parcours devient à faire, une étape vient de dépasser sa
+période mais peut encore être rattrapée, une date de rappel de vaccin saisie dans le carnet approche.
+Les rappels sont calculés chaque heure en journée, créés une seule fois par personne, visibles dans
+l'application (cloche) et envoyés en notification push aux appareils qui l'ont activé. Chacun règle ses
+préférences dans la page Rappels. Les repères d'éveil ne déclenchent jamais de rappel.
+
+Les notifications push utilisent le standard Web Push, sans service tiers à configurer : les clés de
+l'instance sont générées au premier usage. Sur iPhone et iPad, l'application doit d'abord être installée
+sur l'écran d'accueil. Côté code : `server/utils/notifier.ts`, `public/push/sw.js`.
+
 ## Journal du quotidien
 
 L'onglet Quotidien sert aux premiers mois : tétées (sein, durée), biberons (quantité, lait infantile ou
@@ -74,7 +103,11 @@ avec la logique d'état dans `shared/pathway.ts`. Il est daté (`PATHWAY_VERSION
 chaque nouveau calendrier vaccinal ou changement réglementaire. Les clés d'étapes sont stables : ne pas
 les renommer, les coches des familles y sont rattachées.
 
+Certaines règles dépendent de l'enfant : les obligations vaccinales changent selon l'année de naissance,
+et les repères d'éveil suivent l'âge corrigé d'un enfant né prématuré, jusqu'à 2 ans.
+
 Ce parcours est une aide à l'organisation. Il ne remplace pas l'avis du médecin qui suit l'enfant.
+[MEDICAL_REVIEW.md](MEDICAL_REVIEW.md) détaille les sources, ce qui a été vérifié et ce qui ne l'a pas été.
 
 ## Connecter un client MCP
 
@@ -99,6 +132,38 @@ Le serveur d'autorisation (`server/utils/oauth.ts`, `server/routes/oauth/`) suit
 d'autorisation MCP : OAuth 2.1 avec code d'autorisation et PKCE S256 obligatoire, enregistrement dynamique
 des clients (RFC 7591), métadonnées de découverte (RFC 8414 et RFC 9728), jetons d'accès d'une heure et
 jetons de renouvellement à rotation. Seuls les hachés des jetons sont stockés.
+
+## Tests et intégration continue
+
+```bash
+pnpm typecheck    # types de tout le code
+pnpm test:unit    # logique partagée et intégrité du référentiel médical
+pnpm test:e2e     # construit l'application et teste le vrai serveur sur une base temporaire
+pnpm test         # les deux suites
+```
+
+Les tests de bout en bout couvrent l'installation initiale, la connexion et sa limitation, les rôles, le
+carnet, le parcours, le quotidien, les rappels, le serveur MCP (dont la parité avec l'application web),
+OAuth et les en-têtes de sécurité.
+
+Sur GitHub, chaque pull request passe par `ci.yml` : migrations à jour, types, tests, build, et
+construction puis démarrage de l'image Docker. Chaque push sur `main` et chaque tag `vX.Y.Z` passe par
+`release.yml`, qui rejoue ces vérifications puis publie l'image sur `ghcr.io`.
+
+Déploiement automatique, facultatif : si la variable de dépôt `DEPLOY_HOST` est définie, `release.yml`
+se connecte ensuite au serveur en SSH et relance `docker compose`. Il faut les variables `DEPLOY_HOST`,
+`DEPLOY_USER`, `DEPLOY_PATH` (dossier du `docker-compose.yml`), éventuellement `DEPLOY_PORT` et
+`DEPLOY_URL`, et le secret `DEPLOY_SSH_KEY`.
+
+## Sécurité
+
+- Mots de passe hachés, sessions en cookie scellé, aucun jeton stocké en clair.
+- Connexion limitée : après plusieurs échecs, le compte et l'adresse sont temporisés.
+- En-têtes : interdiction d'affichage dans un cadre, pas de mise en cache des données de santé, HSTS
+  derrière HTTPS.
+- Les droits sont vérifiés côté serveur pour chaque action, quelle que soit la porte d'entrée.
+
+Pour signaler une faille, écrire en privé aux mainteneurs plutôt que d'ouvrir un ticket public.
 
 ## Design
 

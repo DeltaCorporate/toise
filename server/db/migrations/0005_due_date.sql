@@ -1,0 +1,1 @@
+ALTER TABLE `children` ADD `due_date` text;

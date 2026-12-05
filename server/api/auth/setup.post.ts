@@ -9,6 +9,9 @@ const body = z.object({
 
 // First-run only: creates the initial administrator. Refused as soon as one user exists.
 export default defineEventHandler(async (event) => {
+  const key = `setup:${clientIp(event)}`
+  assertNotLimited(event, key, 20, 15 * 60 * 1000)
+  recordHit(key, 15 * 60 * 1000)
   const db = useDb()
   if (countRows(schema.users) > 0)
     throw createError({ statusCode: 403, message: 'L\'installation est déjà faite' })

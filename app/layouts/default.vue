@@ -4,9 +4,17 @@ import { APP_NAME } from '~~/shared/app'
 const { user, clear } = useUserSession()
 const { isAdmin } = useRole()
 const { children, refresh } = useChildren()
+const { unread, refresh: refreshUnread } = useUnread()
 const route = useRoute()
 
-onMounted(() => refresh().catch(() => {}))
+onMounted(() => {
+  refresh().catch(() => {})
+  refreshUnread()
+})
+// Keep the badge fresh while the app stays open, and when coming back to it.
+const timer = import.meta.client ? setInterval(refreshUnread, 5 * 60 * 1000) : undefined
+onBeforeUnmount(() => clearInterval(timer))
+watch(() => route.fullPath, () => refreshUnread())
 
 async function logout() {
   await $fetch('/api/auth/logout', { method: 'POST' })
@@ -34,6 +42,10 @@ async function logout() {
             {{ c.firstName }}
           </NuxtLink>
         </nav>
+        <UButton to="/notifications" color="neutral" variant="ghost" :aria-label="unread ? `Rappels : ${unread} non lus` : 'Rappels'" class="relative">
+          <UIcon name="i-lucide-bell" class="size-5" />
+          <span v-if="unread" class="absolute -right-0.5 -top-0.5 flex min-w-4 items-center justify-center rounded-full bg-violet-600 px-1 text-[10px] font-semibold leading-4 text-white">{{ unread > 9 ? '9+' : unread }}</span>
+        </UButton>
         <UButton v-if="isAdmin" to="/users" icon="i-lucide-users" color="neutral" variant="ghost" aria-label="Famille et accès" />
         <UButton to="/settings" icon="i-lucide-settings" color="neutral" variant="ghost" aria-label="Réglages" />
         <UButton icon="i-lucide-log-out" color="neutral" variant="ghost" :aria-label="`Se déconnecter (${user?.name})`" @click="logout" />

@@ -12,7 +12,8 @@ const { refresh: refreshChildren } = useChildren()
 const child = ref<any>(null)
 const timeline = ref<any[]>([])
 const todo = ref<any[]>([])
-const tab = ref('summary')
+// A reminder can open the page directly on a tab: /children/3?tab=pathway
+const tab = ref(typeof route.query.tab === 'string' ? route.query.tab : 'summary')
 const notFound = ref(false)
 
 async function load() {
@@ -31,9 +32,9 @@ async function load() {
   }
 }
 
-watch(id, () => {
+watch(id, (_now, before) => {
   child.value = null
-  tab.value = 'summary'
+  if (before !== undefined) tab.value = 'summary'
   load()
 }, { immediate: true })
 
@@ -214,7 +215,7 @@ const nextVaccine = computed(() => child.value?.upcomingVaccinations?.[0])
         <p v-if="todo.length > 5" class="mt-3 text-xs text-muted">Et {{ todo.length - 5 }} autres dans le parcours.</p>
       </div>
 
-      <div class="grid gap-4 lg:grid-cols-2">
+      <div class="grid items-start gap-4 lg:grid-cols-2">
         <div class="card">
           <h2 class="card-title mb-4">Croissance</h2>
           <GrowthChart :birth-date="child.birthDate" :measurements="measurements" />

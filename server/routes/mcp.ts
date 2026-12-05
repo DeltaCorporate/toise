@@ -34,7 +34,7 @@ export default defineEventHandler(async (event) => {
         title: d.title,
         description: d.description,
         inputSchema: d.inputSchema as any,
-        annotations: { readOnlyHint: a.access === 'read' && !a.destructive && !a.name.startsWith('tokens_create') && a.name !== 'account_change_password', destructiveHint: !!a.destructive, openWorldHint: false },
+        annotations: { readOnlyHint: !!a.readOnly, destructiveHint: !!a.destructive, openWorldHint: false },
       }
     }),
   }))

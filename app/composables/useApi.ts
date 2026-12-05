@@ -57,3 +57,16 @@ export function useRole() {
 export function safeRedirect(target: unknown): string {
   return typeof target === 'string' && target.startsWith('/') && !target.startsWith('//') && !target.includes('\\') ? target : '/'
 }
+
+/** Number of unread reminders, shared by the header badge and the reminders page. */
+export function useUnread() {
+  const unread = useState('unread-notifications', () => 0)
+  async function refresh() {
+    try {
+      const res = await $fetch<{ unread: number }>('/api/actions/notifications_list', { method: 'POST', body: { limit: 1 } })
+      unread.value = res.unread
+    }
+    catch {}
+  }
+  return { unread, refresh }
+}
