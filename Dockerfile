@@ -1,8 +1,12 @@
 # syntax=docker/dockerfile:1
 
-# --- Build: install everything, compile the native SQLite module, build the app ---
-FROM node:22-bookworm-slim AS build
+# --- Build: install everything and build the app ---
+# Always runs on the machine's own architecture, even when the image targets another one: bundling
+# under emulation is extremely slow and can hang. The output is the same for every architecture,
+# because the SQLite module ships its prebuilt binaries for linux x64 and arm64.
+FROM --platform=$BUILDPLATFORM node:22-bookworm-slim AS build
 WORKDIR /app
+# Compiler tools for the install script of the SQLite module.
 RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ \
   && rm -rf /var/lib/apt/lists/* \
   && corepack enable
