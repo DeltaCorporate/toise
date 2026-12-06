@@ -28,6 +28,9 @@ const open = ref(false)
       <div v-if="open" class="mt-2 space-y-1.5 text-sm text-toned">
         <p v-if="step.detail" class="whitespace-pre-line">{{ step.detail }}</p>
         <p v-if="step.alert" class="rounded-md bg-amber-50 px-2.5 py-1.5 text-amber-900">{{ step.alert }}</p>
+        <p v-if="step.doneFrom === 'record'" class="text-xs text-muted">
+          Fait d'après le carnet : {{ step.linkedRecord?.type === 'visits' ? 'la consultation' : 'le vaccin' }} du {{ formatDate(step.doneDate) }} y est enregistré. Pour l'annuler, corrigez ou supprimez cette entrée.
+        </p>
         <p v-if="step.doneNote" class="whitespace-pre-line"><span class="text-xs text-muted">Notes : </span>{{ step.doneNote }}</p>
         <p v-if="step.source" class="text-xs">
           Source : <a :href="step.source.url" target="_blank" rel="noopener" class="text-violet-700 underline">{{ step.source.label }}</a>
@@ -35,8 +38,12 @@ const open = ref(false)
       </div>
     </div>
     <template v-if="canWrite && step.kind !== 'advice'">
+      <span v-if="step.doneFrom === 'record'" class="flex items-center gap-1 text-xs text-muted" title="Trouvé dans le carnet">
+        <UIcon name="i-lucide-book-check" class="size-4" />
+        <span class="hidden sm:inline">Carnet</span>
+      </span>
       <UButton
-        v-if="step.state === 'done'"
+        v-else-if="step.state === 'done'"
         icon="i-lucide-undo-2"
         color="neutral"
         variant="ghost"

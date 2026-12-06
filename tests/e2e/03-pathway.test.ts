@@ -156,10 +156,19 @@ describe('ticking steps', () => {
   it('unticks a step and keeps the record that was created with it', async () => {
     const id = await child(8)
     await admin.ok('pathway_complete', { childId: id, stepKey: 'vac-hexa-1', date: daysAgo(20) })
-    await admin.ok('pathway_uncomplete', { childId: id, stepKey: 'vac-hexa-1' })
+    // The vaccination stays in the record, so the step stays done, now because of the record.
+    expect(await admin.ok('pathway_uncomplete', { childId: id, stepKey: 'vac-hexa-1' })).toMatchObject({ stillDoneFromRecord: true })
+    const [row] = await admin.ok('vaccinations_list', { childId: id })
+    expect(byKey(await admin.ok('pathway_get', { childId: id }))['vac-hexa-1']).toMatchObject({ state: 'done', doneFrom: 'record' })
+    expect((await admin.action('pathway_uncomplete', { childId: id, stepKey: 'vac-hexa-1' })).status).toBe(409)
+    // Removing the entry reopens the step.
+    await admin.ok('vaccinations_delete', { id: row.id })
     expect(byKey(await admin.ok('pathway_get', { childId: id }))['vac-hexa-1'].state).toBe('late')
-    expect(await admin.ok('vaccinations_list', { childId: id })).toHaveLength(1)
     expect((await admin.action('pathway_uncomplete', { childId: id, stepKey: 'vac-hexa-1' })).status).toBe(404)
+
+    // Ticked without a date: no entry, the step simply reopens.
+    await admin.ok('pathway_complete', { childId: id, stepKey: 'vac-hexa-2' })
+    expect(await admin.ok('pathway_uncomplete', { childId: id, stepKey: 'vac-hexa-2' })).toMatchObject({ stillDoneFromRecord: false })
   })
 
   it('ticks many past steps at once, skipping advice and steps already done', async () => {
@@ -179,3 +188,46 @@ describe('ticking steps', () => {
     expect(byKey(await admin.ok('pathway_get', { childId: b }))['exam-m8'].state).toBe('due')
   })
 })
+
+describe('entries of the health record count as pathway steps', () => {
+  it('marks a step done from a vaccination typed in the record, and reopens it when the entry goes', async () => {
+    const id = await child(8)
+    expect(byKey(await admin.ok('pathway_get', { childId: id }))['vac-hexa-1'].state).toBe('late')
+
+    const date = daysAgo(170)
+    const row = await admin.ok('vaccinations_create', { childId: id, date, vaccine: 'Infanrix Hexa', dose: '1ère dose' })
+    const s = byKey(await admin.ok('pathway_get', { childId: id }))
+    expect(s['vac-hexa-1']).toMatchObject({ state: 'done', doneDate: date, doneFrom: 'record', linkedRecord: { type: 'vaccinations', id: row.id } })
+    expect(s['vac-hexa-2'].state).toBe('late')
+    expect((await admin.ok('pathway_get', { childId: id, filter: 'todo' })).steps.map((x: any) => x.key)).not.toContain('vac-hexa-1')
+
+    // Nothing to tick or untick: the record is the source.
+    expect((await admin.action('pathway_complete', { childId: id, stepKey: 'vac-hexa-1', date })).status).toBe(409)
+    expect((await admin.action('pathway_uncomplete', { childId: id, stepKey: 'vac-hexa-1' })).status).toBe(409)
+    
+    await admin.ok('vaccinations_delete', { id: row.id })
+    expect(byKey(await admin.ok('pathway_get', { childId: id }))['vac-hexa-1']).toMatchObject({ state: 'late', doneFrom: null })
+  })
+
+  it('links a mandatory exam typed as a visit, without touching ticked steps', async () => {
+    const id = await child(8)
+    await admin.ok('pathway_complete', { childId: id, stepKey: 'vac-hexa-1', date: daysAgo(180) })
+    await admin.ok('visits_create', { childId: id, date: daysAgo(3), kind: 'examen_obligatoire' })
+    const s = byKey(await admin.ok('pathway_get', { childId: id }))
+    expect(s['exam-m8']).toMatchObject({ state: 'done', doneFrom: 'record' })
+    // The vaccination created by the tick belongs to that tick: it does not also fill the second dose.
+    expect(s['vac-hexa-1'].doneFrom).toBe('check')
+    expect(s['vac-hexa-2'].state).toBe('late')
+  })
+
+  it('does not remind about a step the record already covers', async () => {
+    const id = await child(8)
+    await admin.ok('visits_create', { childId: id, date: daysAgo(2), kind: 'examen_obligatoire', reason: 'Examen de 8 mois' })
+    await admin.ok('notifications_check')
+    const keys = (await admin.ok('notifications_list', { limit: 200 })).items.map((n: any) => n.key)
+    expect(keys).not.toContain(`pathway:${id}:exam-m8:due`)
+    // A neighbouring step, not in the record, is still reminded.
+    expect(keys.some((k: string) => k.startsWith(`pathway:${id}:`))).toBe(true)
+  })
+})
+

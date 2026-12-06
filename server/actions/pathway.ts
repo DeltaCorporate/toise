@@ -7,6 +7,7 @@ import {
 import { schema, useDb } from '~~/server/db'
 import { ActionError, defineAction } from './define'
 import { getChild, insertRecord } from './health'
+import { pathwayProgress } from '~~/server/utils/pathway-links'
 
 const { pathwayChecks } = schema
 
@@ -26,7 +27,7 @@ export const pathwayActions = [
   defineAction({
     name: 'pathway_get',
     title: 'Parcours de santé et d\'éveil',
-    description: 'Retourne le parcours recommandé en France pour un enfant (examens obligatoires, vaccins, dépistages, dents, repères d\'éveil, prévention), avec l\'état de chaque étape selon son âge : fait, à faire, à rattraper, à venir. Information générale, ne remplace pas un avis médical.',
+    description: 'Retourne le parcours recommandé en France pour un enfant (examens obligatoires, vaccins, dépistages, dents, repères d\'éveil, prévention), avec l\'état de chaque étape selon son âge : fait, à faire, à rattraper, à venir. Un vaccin ou une consultation déjà saisis dans le carnet comptent : l\'étape correspondante est faite (doneFrom = record). Information générale, ne remplace pas un avis médical.',
     access: 'read',
     input: z.object({
       childId,
@@ -36,14 +37,16 @@ export const pathwayActions = [
     handler: (_actor, input) => {
       const child = getChild(input.childId)
       const age = ageInMonths(child.birthDate)
-      const checks = new Map(useDb().select().from(pathwayChecks).where(eq(pathwayChecks.childId, child.id)).all().map(c => [c.stepKey, c]))
+      const { checks, links } = pathwayProgress(child)
 
       // Landmarks follow the corrected age of a child born before term, until 2 years old.
       const developmentAge = correctedAge(child.birthDate, child.dueDate)
 
       let steps = PATHWAY_STEPS.filter(step => appliesTo(step, child.birthDate)).map((step) => {
         const check = checks.get(step.key) ?? null
-        const state = stepState(step, step.kind === 'milestone' ? developmentAge : age, !!check)
+        // Not ticked, but the health record already holds the matching vaccination or visit.
+        const link = check ? null : links.get(step.key) ?? null
+        const state = stepState(step, step.kind === 'milestone' ? developmentAge : age, !!check || !!link)
         const level = levelFor(step, child.birthDate)
         return {
           key: step.key,
@@ -63,8 +66,11 @@ export const pathwayActions = [
           windowEnd: dateAtAge(child.birthDate, step.to),
           state,
           stateLabel: stateLabel(state, step.kind),
-          doneDate: check?.date ?? null,
+          doneDate: check?.date ?? link?.date ?? null,
           doneNote: check?.note ?? null,
+          // check: ticked in the pathway · record: found in the health record
+          doneFrom: check ? 'check' : link ? 'record' : null,
+          linkedRecord: check?.recordId != null ? { type: check.recordType, id: check.recordId } : link ? { type: link.recordType, id: link.recordId } : null,
           source: PATHWAY_SOURCES[step.source] ?? null,
         }
       })
@@ -108,6 +114,8 @@ export const pathwayActions = [
       const where = and(eq(pathwayChecks.childId, child.id), eq(pathwayChecks.stepKey, step.key))
       if (db.select({ id: pathwayChecks.id }).from(pathwayChecks).where(where).get())
         throw new ActionError(409, 'Cette étape est déjà marquée comme faite')
+      if (pathwayProgress(child).links.has(step.key))
+        throw new ActionError(409, 'Cette étape est déjà faite d\'après le carnet : le vaccin ou la consultation y est enregistré')
 
       let record: { type: string, id: number } | null = null
       if (input.createRecord && input.date && step.record) {
@@ -140,7 +148,8 @@ export const pathwayActions = [
         ? db.select({ k: pathwayChecks.stepKey }).from(pathwayChecks)
             .where(and(eq(pathwayChecks.childId, child.id), inArray(pathwayChecks.stepKey, keys))).all().map(r => r.k)
         : [])
-      const todo = keys.filter(k => !existing.has(k))
+      const linked = pathwayProgress(child).links
+      const todo = keys.filter(k => !existing.has(k) && !linked.has(k))
       if (todo.length) db.insert(pathwayChecks).values(todo.map(k => ({ childId: child.id, stepKey: k, createdBy: actor.id }))).run()
       return { completed: todo.length }
     },
@@ -148,15 +157,21 @@ export const pathwayActions = [
   defineAction({
     name: 'pathway_uncomplete',
     title: 'Parcours : décocher une étape',
-    description: 'Retire la coche d\'une étape du parcours. L\'entrée du carnet éventuellement créée avec elle est conservée.',
+    description: 'Retire la coche d\'une étape du parcours. L\'entrée du carnet éventuellement créée avec elle est conservée : si elle correspond toujours à l\'étape, celle-ci reste faite d\'après le carnet.',
     access: 'write',
     destructive: true,
     input: z.object({ childId, stepKey }),
     handler: (_actor, input) => {
       const res = useDb().delete(pathwayChecks)
         .where(and(eq(pathwayChecks.childId, input.childId), eq(pathwayChecks.stepKey, input.stepKey))).run()
-      if (!res.changes) throw new ActionError(404, 'Cette étape n\'est pas cochée')
-      return { ok: true }
+      if (!res.changes) {
+        const child = getChild(input.childId)
+        if (pathwayProgress(child).links.has(input.stepKey))
+          throw new ActionError(409, 'Cette étape est faite d\'après le carnet : pour l\'annuler, supprimez ou corrigez le vaccin ou la consultation correspondante')
+        throw new ActionError(404, 'Cette étape n\'est pas cochée')
+      }
+      // The entry created with the tick is kept: it may still cover the step on its own.
+      return { ok: true, stillDoneFromRecord: pathwayProgress(getChild(input.childId)).links.has(input.stepKey) }
     },
   }),
 ]

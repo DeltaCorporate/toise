@@ -7,6 +7,7 @@ const props = defineProps<{ childId: number }>()
 const emit = defineEmits<{ changed: [] }>()
 
 const { call, attempt } = useApi()
+const toast = useToast()
 const { canWrite } = useRole()
 
 const data = ref<any>(null)
@@ -89,8 +90,10 @@ async function complete(values: Record<string, any>) {
 
 async function uncomplete(step: any) {
   await attempt(async () => {
-    await call('pathway_uncomplete', { childId: props.childId, stepKey: step.key })
+    const res = await call('pathway_uncomplete', { childId: props.childId, stepKey: step.key })
     await refresh()
+    if (res?.stillDoneFromRecord)
+      toast.add({ title: 'L\'étape reste faite d\'après le carnet', description: 'L\'entrée correspondante y est toujours enregistrée. Supprimez-la pour rouvrir l\'étape.', icon: 'i-lucide-book-check' })
   })
 }
 

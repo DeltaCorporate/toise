@@ -3,6 +3,7 @@ import { generateVAPIDKeys, sendNotification } from 'web-push'
 import { PATHWAY_STEPS, ageInMonths, appliesTo, dateAtAge, levelFor, stepState } from '~~/shared/pathway'
 import { formatDate } from '~~/shared/resources'
 import { schema, useDb } from '~~/server/db'
+import { pathwayProgress } from './pathway-links'
 
 // Reminders: what is created, for whom, and how it reaches their devices.
 //
@@ -12,7 +13,7 @@ import { schema, useDb } from '~~/server/db'
 // - a vaccine booster date entered by hand is one week away, then on the day.
 // Developmental landmarks never trigger reminders: they are not appointments.
 
-const { children, notifications, pathwayChecks, pushSubscriptions, settings, users } = schema
+const { children, notifications, pushSubscriptions, settings, users } = schema
 
 export const DEFAULT_PREFS = { pathway: true, boosters: true }
 export type NotificationPrefs = typeof DEFAULT_PREFS
@@ -91,7 +92,9 @@ export async function generateNotifications(now: Date = new Date()) {
   const today = isoDay(now)
   const drafts: { draft: Draft, type: 'pathway' | 'boosters' }[] = []
   for (const child of db.select().from(children).all()) {
-    const done = new Set(db.select({ k: pathwayChecks.stepKey }).from(pathwayChecks).where(eq(pathwayChecks.childId, child.id)).all().map(r => r.k))
+    // Done means ticked, or already present in the health record.
+    const progress = pathwayProgress(child)
+    const done = new Set([...progress.checks.keys(), ...progress.links.keys()])
     const v = schema.recordTables.vaccinations
     const boosters = db.select().from(v)
       .where(and(eq(v.childId, child.id), gte(v.nextDueDate, today), lte(v.nextDueDate, isoDay(addDays(now, 7))))).all()
