@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { PATHWAY_STEPS, appliesTo, dateAtAge } from '~~/shared/pathway'
 import { doseRank, linkRecords, normalize, vaccineFamily } from '~~/shared/pathway-links'
 import type { LinkableRecord } from '~~/shared/pathway-links'
+import { DOSE_SUGGESTIONS, VACCINE_SUGGESTIONS } from '~~/shared/resources'
 
 const BIRTH = '2024-03-10'
 const steps = (birth = BIRTH) => PATHWAY_STEPS.filter(s => s.kind === 'action' && appliesTo(s, birth))
@@ -28,6 +29,16 @@ describe('reading what a parent typed', () => {
       ['Fièvre jaune', null], ['', null],
     ]
     for (const [name, family] of cases) expect(vaccineFamily(name), name).toBe(family)
+  })
+
+  it('recognises every vaccine of the pathway among the names offered when typing', () => {
+    const families = new Set(VACCINE_SUGGESTIONS.map(vaccineFamily))
+    for (const step of PATHWAY_STEPS.filter(s => s.record?.type === 'vaccinations')) {
+      const family = vaccineFamily(step.record!.values.vaccine)
+      expect(family, step.key).not.toBeNull()
+      expect(families.has(family), `${step.key}: no suggestion for ${family}`).toBe(true)
+    }
+    for (const dose of DOSE_SUGGESTIONS.slice(0, 4)) expect(doseRank(dose), dose).not.toBeNull()
   })
 
   it('never takes an unrelated word for a vaccine', () => {

@@ -19,6 +19,8 @@ const RESOURCE_COLOR: Record<string, string> = {
   allergies: 'peach',
   treatments: 'pink',
   milestones: 'butter',
+  contacts: 'sky',
+  attachments: 'lilac',
 }
 
 const CHILD_COLORS = ['sky', 'pink', 'mint', 'butter', 'lilac', 'peach']

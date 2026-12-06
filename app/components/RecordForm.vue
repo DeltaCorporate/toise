@@ -57,7 +57,11 @@ async function submit() {
             :required="f.required"
             :minlength="f.type === 'password' ? 8 : undefined"
             :autocomplete="f.type === 'password' ? 'new-password' : 'off'"
+            :list="f.suggestions ? `suggest-${f.name}` : undefined"
           >
+          <datalist v-if="f.suggestions" :id="`suggest-${f.name}`">
+            <option v-for="s in f.suggestions" :key="s" :value="s" />
+          </datalist>
           <span v-if="f.help" class="mt-1 block text-xs text-muted">{{ f.help }}</span>
         </label>
       </form>

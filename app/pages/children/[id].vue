@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CHILD_FIELDS, RESOURCES, RESOURCE_BY_KEY, ageLabel, formatDate, num, optionLabel } from '~~/shared/resources'
+import { CHILD_FIELDS, CONTACT_ROLE_OPTIONS, RESOURCES, RESOURCE_BY_KEY, ageLabel, formatDate, num, optionLabel } from '~~/shared/resources'
 import type { ResourceDef } from '~~/shared/resources'
 import { CATEGORY_META } from '~~/shared/pathway'
 
@@ -11,6 +11,9 @@ const { refresh: refreshChildren } = useChildren()
 
 const child = ref<any>(null)
 const timeline = ref<any[]>([])
+// Entries without a date (contacts) are not part of the timeline: they are loaded on their own.
+const undated = ref<Record<string, any[]>>({})
+const UNDATED = RESOURCES.filter(r => r.undated)
 const todo = ref<any[]>([])
 // A reminder can open the page directly on a tab: /children/3?tab=pathway
 const tab = ref(typeof route.query.tab === 'string' ? route.query.tab : 'summary')
@@ -18,13 +21,15 @@ const notFound = ref(false)
 
 async function load() {
   try {
-    const [c, t, p] = await Promise.all([
+    const [c, t, p, ...lists] = await Promise.all([
       call('children_get', { id: id.value }),
       call('children_timeline', { id: id.value, limit: 1000 }),
       call('pathway_get', { childId: id.value, filter: 'todo' }),
+      ...UNDATED.map(r => call(`${r.key}_list`, { childId: id.value })),
     ])
     child.value = c
     timeline.value = t
+    undated.value = Object.fromEntries(UNDATED.map((r, i) => [r.key, lists[i]]))
     todo.value = p.steps.filter((s: any) => s.kind === 'action').sort((a: any, b: any) => a.from - b.from)
   }
   catch {
@@ -39,7 +44,10 @@ watch(id, (_now, before) => {
 }, { immediate: true })
 
 const color = computed(() => childColor(id.value))
-const rowsOf = (key: string) => timeline.value.filter(i => i.type === key).map(i => i.record)
+const rowsOf = (key: string) => undated.value[key] ?? timeline.value.filter(i => i.type === key).map(i => i.record)
+const contacts = computed(() => rowsOf('contacts'))
+const roleLabel = (value: string) => CONTACT_ROLE_OPTIONS.find(o => o.value === value)?.label ?? value
+const telHref = (phone: string) => `tel:${phone.replace(/[^+\d]/g, '')}`
 const measurements = computed(() => rowsOf('measurements'))
 const activeResource = computed<ResourceDef | undefined>(() => RESOURCE_BY_KEY[tab.value])
 const activeRows = computed(() => activeResource.value ? rowsOf(activeResource.value.key) : [])
@@ -170,6 +178,16 @@ const nextVaccine = computed(() => child.value?.upcomingVaccinations?.[0])
         {{ r.label }}
         <span v-if="child.counts[r.key]" class="tab-count">{{ child.counts[r.key] }}</span>
       </button>
+      <button
+        type="button"
+        class="tab"
+        :class="tab === 'attachments' ? resourceColor('attachments').chip : ''"
+        @click="tab = 'attachments'"
+      >
+        <UIcon name="i-lucide-paperclip" class="size-4" />
+        Documents
+        <span v-if="child.counts.attachments" class="tab-count">{{ child.counts.attachments }}</span>
+      </button>
     </div>
 
     <!-- Summary -->
@@ -218,7 +236,7 @@ const nextVaccine = computed(() => child.value?.upcomingVaccinations?.[0])
       <div class="grid items-start gap-4 lg:grid-cols-2">
         <div class="card">
           <h2 class="card-title mb-4">Croissance</h2>
-          <GrowthChart :birth-date="child.birthDate" :measurements="measurements" />
+          <GrowthChart :birth-date="child.birthDate" :measurements="measurements" :sex="child.sex" />
         </div>
         <div class="card">
           <h2 class="card-title mb-4">Chronologie</h2>
@@ -242,6 +260,25 @@ const nextVaccine = computed(() => child.value?.upcomingVaccinations?.[0])
         </div>
       </div>
 
+      <div v-if="contacts.length" class="card">
+        <div class="card-head">
+          <h2 class="card-title">Contacts utiles</h2>
+          <UButton label="Tous les contacts" trailing-icon="i-lucide-arrow-right" variant="soft" size="sm" @click="tab = 'contacts'" />
+        </div>
+        <ul class="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+          <li v-for="c in contacts" :key="c.id" class="flex items-center gap-3">
+            <span class="icon-tile" :class="resourceColor('contacts').chip">
+              <UIcon name="i-lucide-contact" class="size-4" />
+            </span>
+            <div class="min-w-0 flex-1">
+              <p class="truncate text-sm font-medium text-highlighted">{{ c.name }}</p>
+              <p class="truncate text-xs text-muted">{{ roleLabel(c.role) }}<template v-if="c.phone"> · {{ c.phone }}</template></p>
+            </div>
+            <UButton v-if="c.phone" :to="telHref(c.phone)" external icon="i-lucide-phone" color="neutral" variant="soft" size="sm" :aria-label="`Appeler ${c.name}`" />
+          </li>
+        </ul>
+      </div>
+
       <p v-if="child.note" class="card whitespace-pre-line text-sm text-toned">{{ child.note }}</p>
     </div>
 
@@ -249,10 +286,12 @@ const nextVaccine = computed(() => child.value?.upcomingVaccinations?.[0])
 
     <DailyView v-else-if="tab === 'daily'" :child-id="id" />
 
+    <AttachmentsView v-else-if="tab === 'attachments'" :child-id="id" @changed="load" />
+
     <!-- One record type -->
     <div v-else-if="activeResource" class="space-y-4">
       <div v-if="activeResource.key === 'measurements' && activeRows.length" class="card">
-        <GrowthChart :birth-date="child.birthDate" :measurements="measurements" />
+        <GrowthChart :birth-date="child.birthDate" :measurements="measurements" :sex="child.sex" />
       </div>
 
       <div class="card">
@@ -273,7 +312,11 @@ const nextVaccine = computed(() => child.value?.upcomingVaccinations?.[0])
                 <template v-for="f in listFields" :key="f.name">
                   <div v-if="row[f.name] != null && row[f.name] !== ''">
                     <dt class="text-xs text-muted">{{ f.label }}</dt>
-                    <dd class="font-semibold text-highlighted">{{ optionLabel(f, row[f.name]) }}</dd>
+                    <dd class="font-semibold text-highlighted">
+                      <a v-if="f.type === 'tel'" :href="telHref(row[f.name])" class="underline decoration-dotted">{{ row[f.name] }}</a>
+                      <a v-else-if="f.type === 'email'" :href="`mailto:${row[f.name]}`" class="underline decoration-dotted">{{ row[f.name] }}</a>
+                      <template v-else>{{ optionLabel(f, row[f.name]) }}</template>
+                    </dd>
                   </div>
                 </template>
               </dl>

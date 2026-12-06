@@ -40,7 +40,9 @@ Dans les deux cas, placer un proxy HTTPS (Caddy, Traefik, Nginx) devant le port 
 pour les cookies de session, l'installation de la PWA, les notifications et OAuth. `GET /api/health`
 sert de sonde.
 
-Tout le carnet tient dans un fichier SQLite (`data/toise.db`, ou le volume `/data` du conteneur). **Sa
+Tout le carnet tient dans un fichier SQLite (`data/toise.db`, ou le volume `/data` du conteneur) et dans
+le dossier `attachments` placé à côté, qui contient les documents joints (ordonnances, comptes rendus).
+Les deux sont à sauvegarder ensemble. **Leur
 sauvegarde est de la responsabilité de la personne qui héberge l'instance.**
 
 Accès perdu : démarrer une fois avec `TOISE_RESET_PASSWORD="email:nouveau-mot-de-passe"`, puis retirer
@@ -90,6 +92,33 @@ maternel tiré), couches (urines, selles, aspect), sommeil (début, réveil, pé
 (durée), avec les totaux du jour, l'heure de la dernière prise et la tendance sur 7 jours. Une nuit à
 cheval sur deux jours est répartie entre les deux. Le mode d'alimentation (allaitement, biberon ou mixte) se règle sur la fiche
 de l'enfant. Côté code : `shared/daily.ts` et `server/actions/daily.ts`.
+
+## Courbes de croissance
+
+Les courbes de poids, de taille, de périmètre crânien et d'IMC affichent les repères de l'Organisation
+mondiale de la santé (3e, 15e, 50e, 85e et 97e percentiles) : standards de 2006 de la naissance à 5 ans,
+référence de 2007 de 5 à 19 ans. Le poids s'arrête à 10 ans et le périmètre crânien à 5 ans, comme les
+tables de l'OMS. L'action `growth_stats` donne le percentile de chaque mesure, pour l'app comme pour un
+client MCP.
+
+Ce ne sont **pas** les courbes du carnet de santé français (AFPA, Inserm/CRESS, CompuGroup Medical, 2018),
+dont les tables chiffrées ne sont pas publiées en accès libre et qui sont un peu plus hautes. Les données
+sont dans `shared/growth-data.ts`, générées à partir des tables de l'OMS, et le calcul dans
+`shared/growth.ts`. L'âge corrigé des enfants nés prématurés n'est pas appliqué aux courbes.
+
+## Contacts et documents
+
+Chaque enfant a ses **contacts utiles** (parents, proches à prévenir, médecin traitant, pédiatre, PMI,
+dentiste, pharmacie, crèche, école), avec un bouton d'appel sur téléphone.
+
+Les **documents** (ordonnances, comptes rendus, résultats, certificats) se joignent en PDF ou en image,
+jusqu'à 10 Mo par fichier. Le type est lu dans le contenu du fichier et non dans son nom, et les fichiers
+sont stockés sous des noms aléatoires dans le dossier `attachments` (`ATTACHMENTS_PATH` pour le déplacer).
+Ils ne sont servis qu'à un utilisateur connecté. Par MCP, `attachments_create` et `attachments_get`
+échangent le contenu en base64.
+
+À la saisie d'un vaccin, une liste de noms est proposée. Un vaccin ou une consultation saisis dans le
+carnet cochent l'étape correspondante du parcours, sans double saisie.
 
 ## Parcours de santé et d'éveil
 
@@ -150,10 +179,12 @@ Sur GitHub, chaque pull request passe par `ci.yml` : migrations à jour, types, 
 construction puis démarrage de l'image Docker. Chaque push sur `main` et chaque tag `vX.Y.Z` passe par
 `release.yml`, qui rejoue ces vérifications puis publie l'image sur `ghcr.io`.
 
-Déploiement automatique, facultatif : si la variable de dépôt `DEPLOY_HOST` est définie, `release.yml`
-se connecte ensuite au serveur en SSH et relance `docker compose`. Il faut les variables `DEPLOY_HOST`,
-`DEPLOY_USER`, `DEPLOY_PATH` (dossier du `docker-compose.yml`), éventuellement `DEPLOY_PORT` et
-`DEPLOY_URL`, et le secret `DEPLOY_SSH_KEY`.
+Le déploiement est manuel : la CI s'arrête à la publication de l'image. Sur le serveur, dans le dossier
+du `docker-compose.yml` :
+
+```bash
+docker compose pull && docker compose up -d
+```
 
 ## Sécurité
 

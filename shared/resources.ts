@@ -1,7 +1,7 @@
 // Single source of truth for the health-record entry types.
 // Drives the Zod schemas (server), the MCP tool definitions and the web forms.
 
-export type FieldType = 'text' | 'textarea' | 'date' | 'number' | 'select' | 'email' | 'password'
+export type FieldType = 'text' | 'textarea' | 'date' | 'number' | 'select' | 'email' | 'password' | 'tel'
 
 export interface FieldDef {
   name: string
@@ -15,6 +15,8 @@ export interface FieldDef {
   help?: string
   /** Hidden from the list table (still in the form). */
   hideInList?: boolean
+  /** Values offered while typing; anything else stays allowed. */
+  suggestions?: string[]
 }
 
 export interface ResourceDef {
@@ -25,6 +27,8 @@ export interface ResourceDef {
   description: string
   /** Field used for ordering and for the timeline date. */
   dateField: string
+  /** Entries without a date (contacts): listed in ascending order and kept out of the timeline. */
+  undated?: boolean
   fields: FieldDef[]
 }
 
@@ -47,6 +51,46 @@ export const ROLE_OPTIONS = [
   { value: 'admin', label: 'Parent administrateur (tout, dont les accès)' },
   { value: 'member', label: 'Parent ou proche (lecture et écriture)' },
   { value: 'viewer', label: 'Lecteur (lecture seule)' },
+]
+
+/**
+ * Vaccine names offered when typing a vaccination. Each one of the first group is recognised by the
+ * pathway (shared/pathway-links.ts), so the matching step is marked done.
+ */
+export const VACCINE_SUGGESTIONS = [
+  'Hexavalent (diphtérie, tétanos, polio, coqueluche, Hib, hépatite B)',
+  'Pneumocoque',
+  'Rotavirus',
+  'Méningocoque B',
+  'Méningocoques ACWY',
+  'Méningocoque C',
+  'ROR (rougeole, oreillons, rubéole)',
+  'DTCaP (diphtérie, tétanos, polio, coqueluche)',
+  'Papillomavirus (HPV)',
+  'BCG',
+  'Anticorps anti-VRS (bronchiolite)',
+  'Hépatite B',
+  'Varicelle',
+  'Grippe saisonnière',
+  'Covid-19',
+  'Hépatite A',
+  'Fièvre jaune',
+]
+
+export const DOSE_SUGGESTIONS = ['1re dose', '2e dose', '3e dose', 'Rappel', 'Dose unique']
+
+export const CONTACT_ROLE_OPTIONS = [
+  { value: 'parent', label: 'Parent' },
+  { value: 'proche', label: 'Proche à prévenir' },
+  { value: 'medecin_traitant', label: 'Médecin traitant' },
+  { value: 'pediatre', label: 'Pédiatre' },
+  { value: 'pmi', label: 'PMI' },
+  { value: 'dentiste', label: 'Dentiste' },
+  { value: 'specialiste', label: 'Spécialiste' },
+  { value: 'pharmacie', label: 'Pharmacie' },
+  { value: 'garde', label: 'Crèche, nounou ou assistante maternelle' },
+  { value: 'ecole', label: 'École' },
+  { value: 'autre', label: 'Autre' },
 ]
 
 export const CHILD_FIELDS: FieldDef[] = [
@@ -85,8 +129,8 @@ export const RESOURCES: ResourceDef[] = [
     dateField: 'date',
     fields: [
       { name: 'date', label: 'Date', type: 'date', required: true },
-      { name: 'vaccine', label: 'Vaccin', type: 'text', required: true },
-      { name: 'dose', label: 'Dose / rappel', type: 'text' },
+      { name: 'vaccine', label: 'Vaccin', type: 'text', required: true, suggestions: VACCINE_SUGGESTIONS, help: 'Choisissez dans la liste ou saisissez le nom du vaccin : l\'étape du parcours se coche alors toute seule.' },
+      { name: 'dose', label: 'Dose / rappel', type: 'text', suggestions: DOSE_SUGGESTIONS },
       { name: 'lot', label: 'N° de lot', type: 'text', hideInList: true },
       { name: 'practitioner', label: 'Praticien', type: 'text', hideInList: true },
       { name: 'nextDueDate', label: 'Prochain rappel', type: 'date' },
@@ -201,6 +245,23 @@ export const RESOURCES: ResourceDef[] = [
       note,
     ],
   },
+  {
+    key: 'contacts',
+    label: 'Contacts',
+    singular: 'contact',
+    icon: 'i-lucide-contact',
+    description: 'Parents, proches à prévenir, médecin traitant, pédiatre, PMI, dentiste, pharmacie, crèche ou école',
+    dateField: 'name',
+    undated: true,
+    fields: [
+      { name: 'name', label: 'Nom', type: 'text', required: true },
+      { name: 'role', label: 'Rôle', type: 'select', required: true, options: CONTACT_ROLE_OPTIONS },
+      { name: 'phone', label: 'Téléphone', type: 'tel' },
+      { name: 'email', label: 'E-mail', type: 'email' },
+      { name: 'address', label: 'Adresse', type: 'text', hideInList: true },
+      note,
+    ],
+  },
 ]
 
 export const RESOURCE_BY_KEY: Record<string, ResourceDef> = Object.fromEntries(RESOURCES.map(r => [r.key, r]))
@@ -228,6 +289,8 @@ export function recordTitle(key: string, r: Record<string, any>): string {
       return [r.name, r.dosage].filter(Boolean).join(' — ')
     case 'milestones':
       return r.title
+    case 'contacts':
+      return r.name
     default:
       return key
   }
@@ -239,6 +302,13 @@ export function optionLabel(field: FieldDef, value: unknown): string {
   if (field.type === 'date') return formatDate(String(value))
   if (field.unit) return `${num(value)} ${field.unit}`
   return String(value)
+}
+
+/** Body mass index in kg/m², to one decimal; null unless both measures are usable. */
+export function bmi(weightKg: unknown, heightCm: unknown): number | null {
+  const w = Number(weightKg), h = Number(heightCm)
+  if (weightKg == null || heightCm == null || !(w > 0) || !(h > 0)) return null
+  return Math.round((w / (h / 100) ** 2) * 10) / 10
 }
 
 /** French decimal comma. */

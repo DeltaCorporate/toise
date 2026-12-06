@@ -1,8 +1,10 @@
 import { and, asc, desc, eq, gte, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { CHILD_FIELDS, RESOURCES, recordTitle } from '~~/shared/resources'
+import { GROWTH_SOURCE, growthPosition, monthsBetween } from '~~/shared/growth'
+import { CHILD_FIELDS, RESOURCES, bmi, recordTitle } from '~~/shared/resources'
 import type { FieldDef, ResourceDef } from '~~/shared/resources'
 import { countRows, schema, useDb } from '~~/server/db'
+import { removeStoredFile } from '~~/server/utils/attachment-store'
 import { ActionError, defineAction } from './define'
 
 const { children, recordTables } = schema
@@ -16,6 +18,8 @@ function fieldSchema(f: FieldDef): z.ZodType {
   if (f.type === 'date') s = isoDate
   else if (f.type === 'number') s = z.number().positive()
   else if (f.type === 'select') s = z.enum(f.options!.map(o => o.value) as [string, ...string[]])
+  else if (f.type === 'email') s = z.string().trim().max(300).email('Adresse e-mail invalide')
+  else if (f.type === 'tel') s = z.string().trim().min(3).max(30).regex(/^[+\d][\d\s().-]*$/, 'Numéro de téléphone invalide')
   else s = z.string().trim().min(1).max(f.type === 'textarea' ? 5000 : 300)
   const hint = f.type === 'select' ? ` (${f.options!.map(o => `${o.value} = ${o.label}`).join(', ')})` : ''
   return s.describe(`${f.label}${f.unit ? ` en ${f.unit}` : ''}${hint}`)
@@ -73,6 +77,7 @@ const childActions = [
         const table = recordTables[r.key as keyof typeof recordTables]
         counts[r.key] = countRows(table, eq(table.childId, id))
       }
+      counts.attachments = countRows(schema.attachments, eq(schema.attachments.childId, id))
       return {
         ...child,
         counts,
@@ -80,6 +85,38 @@ const childActions = [
         allergies: db.select().from(a).where(eq(a.childId, id)).all(),
         currentTreatments: db.select().from(t).where(eq(t.childId, id)).all().filter(x => !x.endDate || x.endDate >= today),
         upcomingVaccinations: db.select().from(v).where(and(eq(v.childId, id), gte(v.nextDueDate, today))).orderBy(asc(v.nextDueDate)).all(),
+      }
+    },
+  }),
+  defineAction({
+    name: 'growth_stats',
+    title: 'Croissance : position par rapport aux repères',
+    description: 'Retourne les mesures de croissance d\'un enfant (poids, taille, périmètre crânien, IMC calculé) avec, pour chacune, le percentile et le z-score selon les références de l\'OMS pour son âge et son sexe. Ce ne sont pas les courbes du carnet de santé français. Information générale : seule l\'évolution sur plusieurs mesures, interprétée par un médecin, a un sens.',
+    access: 'read',
+    input: z.object({ childId }),
+    handler: (_actor, input) => {
+      const child = getChild(input.childId)
+      const m = recordTables.measurements
+      const rows = useDb().select().from(m).where(eq(m.childId, child.id)).orderBy(asc(m.date), asc(m.id)).all()
+      const known = child.sex === 'M' || child.sex === 'F'
+      return {
+        reference: GROWTH_SOURCE,
+        referenceAvailable: known,
+        ...(known ? {} : { hint: 'Le sexe de l\'enfant n\'est pas renseigné : aucun repère ne peut être calculé.' }),
+        measurements: rows.map((row) => {
+          const ageMonths = Math.max(0, monthsBetween(child.birthDate, row.date))
+          const entry = (metric: 'weightKg' | 'heightCm' | 'headCm' | 'bmi', value: number | null) =>
+            value == null ? null : { value, ...(growthPosition(child.sex, metric, ageMonths, value) ?? { z: null, percentile: null }) }
+          return {
+            id: row.id,
+            date: row.date,
+            ageMonths: Math.round(ageMonths * 10) / 10,
+            weightKg: entry('weightKg', row.weightKg),
+            heightCm: entry('heightCm', row.heightCm),
+            headCm: entry('headCm', row.headCm),
+            bmi: entry('bmi', bmi(row.weightKg, row.heightCm)),
+          }
+        }),
       }
     },
   }),
@@ -111,6 +148,8 @@ const childActions = [
     input: z.object({ id: childId }),
     handler: (_actor, { id }) => {
       getChild(id)
+      // Rows go with the child (cascade); the files on disk have to be removed by hand.
+      for (const row of useDb().select().from(schema.attachments).where(eq(schema.attachments.childId, id)).all()) removeStoredFile(row.storageKey)
       useDb().delete(children).where(eq(children.id, id)).run()
       return { ok: true }
     },
@@ -128,7 +167,7 @@ const childActions = [
       getChild(id)
       const db = useDb()
       const items: { type: string, id: number, date: string | null, title: string, record: any }[] = []
-      for (const r of RESOURCES) {
+      for (const r of RESOURCES.filter(r => !r.undated)) {
         const table = recordTables[r.key as keyof typeof recordTables]
         for (const row of db.select().from(table).where(eq(table.childId, id)).all() as any[])
           items.push({ type: r.key, id: row.id, date: row[r.dateField] ?? null, title: recordTitle(r.key, row), record: row })
@@ -166,7 +205,7 @@ function recordActions(r: ResourceDef) {
       handler: (_actor, input) => {
         getChild(input.childId)
         return useDb().select().from(table).where(eq(table.childId, input.childId))
-          .orderBy(desc(table[r.dateField]), desc(table.id)).all()
+          .orderBy(r.undated ? asc(table[r.dateField]) : desc(table[r.dateField]), desc(table.id)).all()
       },
     }),
     defineAction({

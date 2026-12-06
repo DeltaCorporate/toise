@@ -17,6 +17,8 @@ function sample(f: FieldDef, variant = 0) {
   if (f.type === 'date') return variant ? '2025-06-15' : '2025-03-12'
   if (f.type === 'number') return variant ? 12.5 : 9.4
   if (f.type === 'select') return f.options![variant % f.options!.length]!.value
+  if (f.type === 'tel') return variant ? '+33 6 12 34 56 78' : '01 23 45 67 89'
+  if (f.type === 'email') return variant ? 'autre@example.test' : 'contact@example.test'
   return `${f.label} ${variant}`
 }
 
@@ -75,8 +77,8 @@ describe.each(RESOURCES.map(r => [r.key, r] as const))('record type %s', (key, r
   })
 
   it('rejects invalid values and unknown children', async () => {
-    const dateField = resource.fields.find(f => f.type === 'date')!
-    expect((await admin.action(`${key}_create`, { childId, ...full(), [dateField.name]: '31/12/2024' })).status).toBe(400)
+    const dateField = resource.fields.find(f => f.type === 'date')
+    if (dateField) expect((await admin.action(`${key}_create`, { childId, ...full(), [dateField.name]: '31/12/2024' })).status).toBe(400)
     const select = resource.fields.find(f => f.type === 'select')
     if (select) expect((await admin.action(`${key}_create`, { childId, ...full(), [select.name]: 'does-not-exist' })).status).toBe(400)
     const number = resource.fields.find(f => f.type === 'number')
@@ -120,3 +122,39 @@ describe('child overview', () => {
     expect((await admin.action('measurements_update', { id: m.id, weightKg: 8 })).status).toBe(404)
   })
 })
+
+describe('growth against the WHO references', () => {
+  it('gives each measure a percentile for the age and sex, and computes the BMI', async () => {
+    const id = (await admin.ok('children_create', { firstName: 'Courbe', birthDate: '2024-03-12', sex: 'F' })).id
+    await admin.ok('measurements_create', { childId: id, date: '2025-03-12', weightKg: 8.9, heightCm: 74, headCm: 44.9 })
+    await admin.ok('measurements_create', { childId: id, date: '2024-03-12', weightKg: 3.2 })
+    const stats = await admin.ok('growth_stats', { childId: id })
+    expect(stats.referenceAvailable).toBe(true)
+    expect(stats.reference.url).toMatch(/^https:\/\/www\.who\.int\//)
+    expect(stats.measurements.map((m: any) => m.date)).toEqual(['2024-03-12', '2025-03-12'])
+    const [birth, oneYear] = stats.measurements
+    // Medians of the WHO tables for a girl: 3.2 kg at birth, 8.9 kg and 74 cm at 12 months.
+    expect(birth.weightKg.value).toBe(3.2)
+    expect(Math.abs(birth.weightKg.percentile - 50)).toBeLessThan(5)
+    expect(Math.abs(birth.weightKg.z)).toBeLessThan(0.15)
+    expect(birth.heightCm).toBeNull()
+    expect(oneYear.ageMonths).toBeCloseTo(12, 0)
+    expect(oneYear.weightKg.percentile).toBeGreaterThan(45)
+    expect(oneYear.weightKg.percentile).toBeLessThan(55)
+    expect(oneYear.heightCm.percentile).toBeGreaterThan(45)
+    expect(oneYear.heightCm.percentile).toBeLessThan(55)
+    expect(oneYear.bmi.value).toBe(16.3)
+    expect(oneYear.bmi.percentile).toBeGreaterThan(30)
+    expect(oneYear.bmi.percentile).toBeLessThan(70)
+  })
+
+  it('gives the measures without a percentile when the sex is unknown', async () => {
+    const id = (await admin.ok('children_create', { firstName: 'Sans sexe', birthDate: '2024-03-12' })).id
+    await admin.ok('measurements_create', { childId: id, date: '2024-09-12', weightKg: 7 })
+    const stats = await admin.ok('growth_stats', { childId: id })
+    expect(stats.referenceAvailable).toBe(false)
+    expect(stats.hint).toMatch(/sexe/)
+    expect(stats.measurements[0].weightKg).toEqual({ value: 7, z: null, percentile: null })
+  })
+})
+

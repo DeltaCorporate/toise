@@ -220,4 +220,35 @@ export const dailyLogs = sqliteTable('daily_logs', {
   createdAt: createdAt(),
 }, t => [index('daily_logs_child_at').on(t.childId, t.at)])
 
-export const recordTables = { measurements, vaccinations, visits, illnesses, allergies, treatments, milestones } as const
+/** People to reach about a child: parents, relatives, doctors, nursery, school. */
+export const contacts = sqliteTable('contacts', {
+  ...record(),
+  name: text('name').notNull(),
+  role: text('role').notNull(),
+  phone: text('phone'),
+  email: text('email'),
+  address: text('address'),
+})
+
+/** A document attached to a child: prescription, report, test result. The file itself is on disk. */
+export const attachments = sqliteTable('attachments', {
+  id: id(),
+  childId: integer('child_id').notNull().references(() => children.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  /** ordonnance | compte_rendu | resultat | certificat | courrier | autre */
+  category: text('category').notNull().default('autre'),
+  /** Date of the document itself, not of the upload. */
+  date: text('date'),
+  note: text('note'),
+  /** Name of the file as it was uploaded: shown and used for downloads, never as a path. */
+  fileName: text('file_name').notNull(),
+  mime: text('mime').notNull(),
+  size: integer('size').notNull(),
+  /** Random name of the file inside the attachments folder. */
+  storageKey: text('storage_key').notNull().unique(),
+  sha256: text('sha256').notNull(),
+  createdBy: integer('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: createdAt(),
+}, t => [index('attachments_child').on(t.childId)])
+
+export const recordTables = { measurements, vaccinations, visits, illnesses, allergies, treatments, milestones, contacts } as const

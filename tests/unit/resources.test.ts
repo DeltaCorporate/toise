@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CHILD_FIELDS, RESOURCES, RESOURCE_BY_KEY, ageLabel, formatDate, num, optionLabel, recordTitle } from '~~/shared/resources'
+import { CHILD_FIELDS, RESOURCES, RESOURCE_BY_KEY, ageLabel, bmi, formatDate, num, optionLabel, recordTitle } from '~~/shared/resources'
 
 describe('resource definitions', () => {
   it('declares unique record types with a valid date field', () => {
@@ -9,7 +9,10 @@ describe('resource definitions', () => {
       const names = r.fields.map(f => f.name)
       expect(new Set(names).size, r.key).toBe(names.length)
       expect(names, `${r.key} date field`).toContain(r.dateField)
-      expect(r.fields.find(f => f.name === r.dateField)!.type).toBe('date')
+      // Dated entries are ordered by a date; undated ones (contacts) by a required text field.
+      const order = r.fields.find(f => f.name === r.dateField)!
+      if (r.undated) expect(order.required, r.key).toBe(true)
+      else expect(order.type, r.key).toBe('date')
       for (const f of r.fields.filter(f => f.type === 'select')) expect(f.options?.length, `${r.key}.${f.name}`).toBeGreaterThan(1)
     }
   })
@@ -51,5 +54,18 @@ describe('formatting', () => {
     expect(ageLabel('2024-12-04', '2026-12-04')).toBe('2 ans')
     expect(ageLabel('2024-04-04', '2026-12-04')).toBe('2 ans 8 mois')
     expect(ageLabel('2027-01-01', '2026-12-04')).toBe('')
+  })
+})
+
+describe('body mass index', () => {
+  it('divides the weight by the squared height in metres', () => {
+    expect(bmi(9.4, 74)).toBe(17.2)
+    expect(bmi(20, 110)).toBe(16.5)
+  })
+
+  it('needs both measures', () => {
+    expect(bmi(null, 74)).toBeNull()
+    expect(bmi(9.4, undefined)).toBeNull()
+    expect(bmi(9.4, 0)).toBeNull()
   })
 })

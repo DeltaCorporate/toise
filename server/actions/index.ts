@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { Actor } from '~~/server/utils/actor'
 import { accountActions } from './account'
+import { attachmentActions } from './attachments'
 import { dailyActions } from './daily'
 import { ActionError, canAccess } from './define'
 import type { ActionDef } from './define'
@@ -13,7 +14,7 @@ z.config(z.locales.fr())
 
 // The single registry of everything the app can do.
 // The web app calls these through POST /api/actions/:name, MCP clients through /mcp.
-export const actions: ActionDef[] = [...healthActions, ...pathwayActions, ...dailyActions, ...notificationActions, ...accountActions]
+export const actions: ActionDef[] = [...healthActions, ...attachmentActions, ...pathwayActions, ...dailyActions, ...notificationActions, ...accountActions]
 
 const byName = new Map(actions.map(a => [a.name, a]))
 
