@@ -18,6 +18,7 @@
   },
   "dependencies": {
     "@iconify-json/lucide": "^1.2.163",
+    "@internationalized/date": "3.12.4",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@nuxt/ui": "^4.13.1",
     "@vite-pwa/nuxt": "^2.0.5",

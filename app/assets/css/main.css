@@ -49,6 +49,12 @@
   .avatar { @apply flex shrink-0 items-center justify-center rounded-full font-semibold; }
   .icon-tile { @apply flex size-8 shrink-0 items-center justify-center rounded-lg; }
 
+  /* Tick box of a pathway step: empty = not done, green = done */
+  .tick { @apply mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md border; }
+  .tick-off { @apply border-line-strong bg-surface text-transparent hover:border-emerald-500 hover:text-emerald-500 focus-visible:ring-2 focus-visible:ring-primary/30; }
+  .tick-on { @apply border-emerald-600 bg-emerald-600 text-white; }
+  .tick-locked { @apply border-line bg-stone-50; }
+
   /* Lists inside cards */
   .rows { @apply divide-y divide-line; }
   .row { @apply flex items-start gap-3 py-3 first:pt-0 last:pb-0; }

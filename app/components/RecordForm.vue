@@ -37,15 +37,19 @@ async function submit() {
   <UModal v-model:open="open" :title="title" :description="record ? 'Modifier les informations' : 'Renseigner les informations'">
     <template #body>
       <form :id="`form-${title}`" class="grid grid-cols-1 gap-3 sm:grid-cols-2" @submit.prevent="submit">
-        <label v-for="f in fields" :key="f.name" class="block text-sm" :class="f.type === 'textarea' ? 'sm:col-span-2' : ''">
+        <component
+          :is="f.type === 'select' || f.type === 'date' ? 'div' : 'label'"
+          v-for="f in fields"
+          :key="f.name"
+          class="block text-sm"
+          :class="f.type === 'textarea' ? 'sm:col-span-2' : ''"
+        >
           <span class="field-label">
             {{ f.unit ? `${f.label} (${f.unit})` : f.label }}<span v-if="f.required" class="text-error"> *</span>
           </span>
           <textarea v-if="f.type === 'textarea'" v-model="values[f.name]" class="field" rows="3" :required="f.required" />
-          <select v-else-if="f.type === 'select'" v-model="values[f.name]" class="field" :required="f.required">
-            <option value="">—</option>
-            <option v-for="o in f.options" :key="o.value" :value="o.value">{{ o.label }}</option>
-          </select>
+          <AppSelect v-else-if="f.type === 'select'" v-model="values[f.name]" :options="f.options ?? []" :required="f.required" :aria-label="f.label" />
+          <AppDate v-else-if="f.type === 'date'" v-model="values[f.name]" :required="f.required" :aria-label="f.label" />
           <input
             v-else
             v-model="values[f.name]"
@@ -63,7 +67,7 @@ async function submit() {
             <option v-for="s in f.suggestions" :key="s" :value="s" />
           </datalist>
           <span v-if="f.help" class="mt-1 block text-xs text-muted">{{ f.help }}</span>
-        </label>
+        </component>
       </form>
     </template>
     <template #footer>

@@ -142,7 +142,7 @@ async function remove(entry: any) {
         </div>
         <div class="flex shrink-0 items-center gap-1">
           <UButton icon="i-lucide-chevron-left" color="neutral" variant="ghost" size="sm" aria-label="Jour précédent" @click="shiftDay(-1)" />
-          <input v-model="date" type="date" class="field w-auto py-1" :max="today()" aria-label="Jour affiché">
+          <AppDate v-model="date" compact :max="today()" aria-label="Jour affiché" />
           <UButton icon="i-lucide-chevron-right" color="neutral" variant="ghost" size="sm" aria-label="Jour suivant" :disabled="isToday" @click="shiftDay(1)" />
         </div>
       </div>
@@ -235,10 +235,10 @@ async function remove(entry: any) {
     <UModal v-model:open="formOpen" :title="form.kind ? kindMeta(form.kind).label : ''" :description="form.id ? 'Modifier l\'entrée' : 'Ajouter au journal'">
       <template #body>
         <form id="daily-form" class="space-y-4" @submit.prevent="save">
-          <label class="block">
+          <div>
             <span class="field-label">{{ form.kind === 'sommeil' || form.kind === 'pleurs' ? 'Début' : 'Date et heure' }}</span>
-            <input v-model="form.at" type="datetime-local" class="field" required>
-          </label>
+            <AppDateTime v-model="form.at" required />
+          </div>
 
           <template v-if="form.kind === 'tetee'">
             <div>
@@ -285,11 +285,11 @@ async function remove(entry: any) {
           </template>
 
           <template v-else-if="form.kind === 'sommeil'">
-            <label class="block">
+            <div>
               <span class="field-label">Réveil</span>
-              <input v-model="form.endAt" type="datetime-local" class="field" :min="form.at">
+              <AppDateTime v-model="form.endAt" :min="form.at" />
               <span class="mt-1 block text-xs text-muted">Laisser vide si l'enfant dort encore. Le réveil se note ensuite d'un clic.</span>
-            </label>
+            </div>
           </template>
 
           <template v-else-if="form.kind === 'pleurs'">
@@ -314,13 +314,10 @@ async function remove(entry: any) {
                 <button type="button" class="choice" :class="{ 'choice-on': form.stool }" :aria-pressed="form.stool" @click="form.stool = !form.stool">Selles</button>
               </div>
             </div>
-            <label v-if="form.stool" class="block">
+            <div v-if="form.stool">
               <span class="field-label">Aspect des selles</span>
-              <select v-model="form.stoolAspect" class="field">
-                <option value="">—</option>
-                <option v-for="o in STOOL_OPTIONS" :key="o.value" :value="o.value">{{ o.label }}</option>
-              </select>
-            </label>
+              <AppSelect v-model="form.stoolAspect" :options="STOOL_OPTIONS" aria-label="Aspect des selles" />
+            </div>
           </template>
 
           <label class="block">

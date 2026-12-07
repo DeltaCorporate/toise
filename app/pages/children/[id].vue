@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { CHILD_FIELDS, CONTACT_ROLE_OPTIONS, RESOURCES, RESOURCE_BY_KEY, ageLabel, formatDate, num, optionLabel } from '~~/shared/resources'
 import type { ResourceDef } from '~~/shared/resources'
-import { CATEGORY_META } from '~~/shared/pathway'
 
 const route = useRoute()
 const id = computed(() => Number(route.params.id))
@@ -14,23 +13,22 @@ const timeline = ref<any[]>([])
 // Entries without a date (contacts) are not part of the timeline: they are loaded on their own.
 const undated = ref<Record<string, any[]>>({})
 const UNDATED = RESOURCES.filter(r => r.undated)
-const todo = ref<any[]>([])
+// Bumped after each load so the summary's to-do card reflects what was just saved elsewhere.
+const summaryKey = ref(0)
 // A reminder can open the page directly on a tab: /children/3?tab=pathway
 const tab = ref(typeof route.query.tab === 'string' ? route.query.tab : 'summary')
 const notFound = ref(false)
 
 async function load() {
   try {
-    const [c, t, p, ...lists] = await Promise.all([
+    const [c, t, ...lists] = await Promise.all([
       call('children_get', { id: id.value }),
       call('children_timeline', { id: id.value, limit: 1000 }),
-      call('pathway_get', { childId: id.value, filter: 'todo' }),
       ...UNDATED.map(r => call(`${r.key}_list`, { childId: id.value })),
     ])
     child.value = c
     timeline.value = t
     undated.value = Object.fromEntries(UNDATED.map((r, i) => [r.key, lists[i]]))
-    todo.value = p.steps.filter((s: any) => s.kind === 'action').sort((a: any, b: any) => a.from - b.from)
   }
   catch {
     notFound.value = true
@@ -70,6 +68,7 @@ async function saveRecord(values: Record<string, any>) {
     if (editing.value) await call(`${key}_update`, { id: editing.value.id, ...values })
     else await call(`${key}_create`, { childId: id.value, ...values })
     await load()
+    summaryKey.value++
   }, 'Enregistré')
 }
 
@@ -78,6 +77,7 @@ async function removeRecord(resource: ResourceDef, record: Record<string, any>) 
   await attempt(async () => {
     await call(`${resource.key}_delete`, { id: record.id })
     await load()
+    summaryKey.value++
   }, 'Supprimé')
 }
 
@@ -213,25 +213,7 @@ const nextVaccine = computed(() => child.value?.upcomingVaccinations?.[0])
         </div>
       </div>
 
-      <div v-if="todo.length" class="card">
-        <div class="card-head">
-          <h2 class="card-title">À faire maintenant</h2>
-          <UButton label="Voir le parcours" trailing-icon="i-lucide-arrow-right" variant="soft" size="sm" @click="tab = 'pathway'" />
-        </div>
-        <ul class="rows">
-          <li v-for="s in todo.slice(0, 5)" :key="s.key" class="row items-center">
-            <span class="icon-tile" :class="categoryColor(s.category).chip">
-              <UIcon :name="CATEGORY_META[s.category as keyof typeof CATEGORY_META].icon" class="size-4" />
-            </span>
-            <div class="min-w-0 flex-1">
-              <p class="truncate text-sm font-medium text-highlighted">{{ s.title }}</p>
-              <p class="text-xs text-muted first-letter:uppercase">{{ s.ageLabel }} · {{ s.levelLabel }}</p>
-            </div>
-            <span class="chip" :class="STATE_CHIP[s.state]">{{ s.stateLabel }}</span>
-          </li>
-        </ul>
-        <p v-if="todo.length > 5" class="mt-3 text-xs text-muted">Et {{ todo.length - 5 }} autres dans le parcours.</p>
-      </div>
+      <PathwayView :key="`todo-${summaryKey}`" :child-id="id" summary @changed="load" @more="tab = 'pathway'" />
 
       <div class="grid items-start gap-4 lg:grid-cols-2">
         <div class="card">

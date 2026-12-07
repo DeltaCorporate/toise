@@ -3,8 +3,9 @@ import type { FieldDef } from '~~/shared/resources'
 import { CATEGORY_META } from '~~/shared/pathway'
 
 // The recommended pathway of one child: what is due now, then every stage from birth to 18.
-const props = defineProps<{ childId: number }>()
-const emit = defineEmits<{ changed: [] }>()
+// With `summary`, only the steps due now are shown, as a short card for the child's summary tab.
+const props = defineProps<{ childId: number, summary?: boolean }>()
+const emit = defineEmits<{ changed: [], more: [] }>()
 
 const { call, attempt } = useApi()
 const toast = useToast()
@@ -98,7 +99,7 @@ async function uncomplete(step: any) {
 }
 
 async function completeStage(stage: any) {
-  if (!confirm(`Marquer comme faites les ${stage.pending.length} étapes non renseignées de « ${stage.label} » ?`)) return
+  if (!confirm(`Marquer comme faites les ${stage.pending.length} étapes non cochées de « ${stage.label} » ?`)) return
   await attempt(async () => {
     await call('pathway_complete_many', { childId: props.childId, stepKeys: stage.pending })
     await refresh()
@@ -107,7 +108,27 @@ async function completeStage(stage: any) {
 </script>
 
 <template>
-  <div v-if="data" class="space-y-4">
+  <!-- Summary tab: the steps due now, tickable right there -->
+  <div v-if="data && summary">
+    <section v-if="todo.length" class="card">
+      <div class="card-head">
+        <h2 class="card-title">À faire maintenant</h2>
+        <UButton label="Voir le parcours" trailing-icon="i-lucide-arrow-right" variant="soft" size="sm" @click="emit('more')" />
+      </div>
+      <p v-if="canWrite" class="mb-3 text-sm text-muted">Cochez la case d'une étape quand elle est faite.</p>
+      <ul class="rows">
+        <PathwayStepRow v-for="s in todo.slice(0, 5)" :key="s.key" :step="s" :can-write="canWrite" @complete="openForm(s)" @uncomplete="uncomplete(s)" />
+      </ul>
+      <p v-if="todo.length > 5" class="mt-3 text-xs text-muted">Et {{ todo.length - 5 }} autres dans le parcours.</p>
+    </section>
+    <RecordForm v-model:open="formOpen" :title="active?.title ?? ''" :fields="fields" :save="complete" />
+  </div>
+
+  <div v-else-if="data" class="space-y-4">
+    <p v-if="canWrite" class="flex items-start gap-2 rounded-lg bg-stone-100 px-3 py-2 text-sm text-toned">
+      <span class="tick tick-on mt-0 size-5"><UIcon name="i-lucide-check" class="size-3.5" /></span>
+      <span>Cochez la case d'une étape quand elle est faite, et décochez-la en cas d'erreur. Les vaccins et les consultations saisis dans le carnet sont cochés automatiquement.</span>
+    </p>
     <div class="flex flex-wrap gap-1">
       <button
         v-for="c in categories"
@@ -171,7 +192,7 @@ async function completeStage(stage: any) {
         <div v-if="canWrite && stage.pending.length > 1" class="mt-4 border-t border-line pt-3">
           <UButton
             icon="i-lucide-check-check"
-            :label="`Tout marquer comme fait (${stage.pending.length})`"
+            :label="`Tout cocher (${stage.pending.length})`"
             color="neutral"
             variant="soft"
             size="sm"

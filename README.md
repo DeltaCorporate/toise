@@ -26,6 +26,7 @@ Avec Docker (image publiée à chaque version sur le GitHub Container Registry) 
 
 ```bash
 cp .env.example .env   # renseigner NUXT_APP_SECRET et APP_URL
+mkdir -p data && sudo chown 1000:1000 data   # le conteneur tourne avec l'utilisateur 1000
 docker compose up -d
 ```
 

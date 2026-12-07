@@ -11,6 +11,9 @@ importers:
       '@iconify-json/lucide':
         specifier: ^1.2.163
         version: 1.2.163
+      '@internationalized/date':
+        specifier: 3.12.4
+        version: 3.12.4
       '@modelcontextprotocol/sdk':
         specifier: ^1.32.2
         version: 1.32.2(zod@4.6.7)

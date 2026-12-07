@@ -95,7 +95,7 @@ export const STATE_LABEL: Record<StepState, string> = {
   done: 'Fait',
   due: 'À faire',
   late: 'À rattraper',
-  unknown: 'Non renseigné',
+  unknown: 'Non coché',
   upcoming: 'À venir',
   current: 'En ce moment',
   past: 'Période passée',
