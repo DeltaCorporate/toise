@@ -19,7 +19,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const server = new Server(
-    { name: APP_NAME.toLowerCase(), title: APP_NAME, version: '0.1.0' },
+    { name: APP_NAME.toLowerCase(), title: APP_NAME, version: '1.0.1' },
     {
       capabilities: { tools: {} },
       instructions: `${APP_NAME} est le carnet de santé des enfants de la famille. Commence par children_list pour obtenir les identifiants des enfants. Les dates sont au format AAAA-MM-JJ.`,

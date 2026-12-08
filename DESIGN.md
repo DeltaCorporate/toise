@@ -34,7 +34,7 @@ active tab only. Text on a pastel uses the 800 shade of the same hue.
 | `rows`, `row` | Lists inside a card |
 | `field`, `field-label` | Text inputs and textareas |
 | `tick`, `tick-on`, `tick-off` | Tick box of a pathway step |
-| `AppSelect`, `AppDate`, `AppDateTime` | Lists, dates and times. Never a native `select` or date input. |
+| `AppSelect`, `AppSuggest`, `AppDate`, `AppDateTime` | Lists, suggestions, dates and times. Never a native `select`, `datalist` or date input. |
 | `empty` | Empty state text |
 
 Buttons, modals, toasts and dropdowns come from Nuxt UI and follow the same radius scale.

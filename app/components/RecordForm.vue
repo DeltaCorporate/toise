@@ -38,7 +38,7 @@ async function submit() {
     <template #body>
       <form :id="`form-${title}`" class="grid grid-cols-1 gap-3 sm:grid-cols-2" @submit.prevent="submit">
         <component
-          :is="f.type === 'select' || f.type === 'date' ? 'div' : 'label'"
+          :is="f.type === 'select' || f.type === 'date' || f.suggestions ? 'div' : 'label'"
           v-for="f in fields"
           :key="f.name"
           class="block text-sm"
@@ -49,6 +49,7 @@ async function submit() {
           </span>
           <textarea v-if="f.type === 'textarea'" v-model="values[f.name]" class="field" rows="3" :required="f.required" />
           <AppSelect v-else-if="f.type === 'select'" v-model="values[f.name]" :options="f.options ?? []" :required="f.required" :aria-label="f.label" />
+          <AppSuggest v-else-if="f.suggestions" v-model="values[f.name]" :suggestions="f.suggestions" :required="f.required" :aria-label="f.label" />
           <AppDate v-else-if="f.type === 'date'" v-model="values[f.name]" :required="f.required" :aria-label="f.label" />
           <input
             v-else
@@ -61,11 +62,7 @@ async function submit() {
             :required="f.required"
             :minlength="f.type === 'password' ? 8 : undefined"
             :autocomplete="f.type === 'password' ? 'new-password' : 'off'"
-            :list="f.suggestions ? `suggest-${f.name}` : undefined"
           >
-          <datalist v-if="f.suggestions" :id="`suggest-${f.name}`">
-            <option v-for="s in f.suggestions" :key="s" :value="s" />
-          </datalist>
           <span v-if="f.help" class="mt-1 block text-xs text-muted">{{ f.help }}</span>
         </component>
       </form>
